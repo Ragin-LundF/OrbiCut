@@ -24,7 +24,7 @@ from orbicut.project.model import (
 MIN_MOVEMENT = 0.5
 
 
-CLOSE_UP = 1.6
+WIDER = 0.75  # zoom of a cut that is made only for variety and costs no sharpness
 
 
 # A cut to a neighboring direction would only show the same street, framed worse.
@@ -213,7 +213,7 @@ def plan(
 
     A shot continues exactly where the previous one ended, unless another direction shows
     clearly more or it has lasted ``max_shot_seconds``. Then it cuts to the other direction
-    if enough happens there, else between wide shot and close-up. ``empty`` stretches become
+    if enough happens there, else to a wider picture or now and then a close-up, and back. ``empty`` stretches become
     removed clips, unless somebody visits the camera then; ``visits`` get views of their own.
     """
     rules.validate()
@@ -223,13 +223,14 @@ def plan(
         movement = movement * motion.front
     usual = _usual(movement, motion.interval)
     spectrum = np.fft.rfft(movement, axis=1)
-    tight_fov = math.degrees(2 * math.atan(math.tan(math.radians(rules.fov / 2)) / CLOSE_UP))
+    tight_fov = math.degrees(2 * math.atan(math.tan(math.radians(rules.fov / 2)) / rules.max_zoom))
     wide = np.fft.irfft(spectrum * _window(rules.fov), n=BINS, axis=1) * usual
     tight = np.fft.irfft(spectrum * _window(tight_fov), n=BINS, axis=1) * usual
     sample_times = np.arange(len(motion.heading)) * motion.interval
     # Light smoothing removes measuring noise without lagging behind real camera rotation.
     heading = np.convolve(np.pad(motion.heading, 1, "edge"), [0.25, 0.5, 0.25], "valid")
     turn_transitions = cycle(("whip", "cut", "fade", "cut"))
+    other_zooms = cycle((WIDER, WIDER, rules.max_zoom) if rules.max_zoom > 1 else (WIDER,))
     clips, direction, zoom = [], 0.0, 1.0
     shot_start = planet_time = 0.0
     framing = None  # of the last visit
@@ -260,7 +261,7 @@ def plan(
         away = np.abs(angle_delta(directions, direction))
         # On the very first clip every direction is a new one.
         same = (away <= 180 / BINS) & bool(clips)
-        current = wide if zoom == 1 else tight
+        current = tight if zoom > 1 else wide
         stay = _best_shot(current[rows], ease, widest, same)
         overdue = end - shot_start > rules.max_shot_seconds and stay[0] >= MIN_MOVEMENT
         # A cut made only for variety must not show the edge of the same group again.
@@ -275,7 +276,7 @@ def plan(
             direction, zoom, changed = float(directions[index]), 1.0, True
             transition = next(turn_transitions) if clips else "cut"
         elif overdue:
-            zoom, changed = (CLOSE_UP if zoom == 1 else 1.0), True
+            zoom, changed = (next(other_zooms) if zoom == 1 else 1.0), True
             nearby = tight if zoom > 1 else wide
             score, index, pan = _best_shot(nearby[rows], ease, widest, away <= 15)
             direction = float(directions[index])

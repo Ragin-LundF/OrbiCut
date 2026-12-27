@@ -5,7 +5,7 @@ from dataclasses import replace
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QWidget
 
-from orbicut.gui.controls import muted
+from orbicut.gui.controls import ValueSlider, muted
 from orbicut.gui.dialog_parts import OptionsDialog
 from orbicut.i18n import tr
 
@@ -32,6 +32,11 @@ class AnalysisDialog(OptionsDialog):
             tr("Show people who come up to the camera"),
             tr("Looks down at performers who stop close by, for example to greet your group"),
         )
+        self.zoom = ValueSlider(" ×", 1, 2, rules.max_zoom, step=0.05, decimals=2)
+        self.zoom.name(tr("Max. zoom"))
+        self.zoom.slider.installEventFilter(self)
+        self.body.addWidget(self.zoom)
+        self.body.addWidget(muted(tr("More zoom looks less sharp; at 1 there are no close-ups")))
         numbers = QWidget()
         numbers.setStyleSheet("QLabel { min-height: 36px; }")  # centred beside the fields
         form = QFormLayout(numbers)
@@ -88,6 +93,7 @@ class AnalysisDialog(OptionsDialog):
             prefer_front=self.front.isChecked(),
             skip_empty=self.skip_empty.isChecked(),
             show_visitors=self.visitors.isChecked(),
+            max_zoom=self.zoom.value(),
             **{name: field.value() for name, field in self.fields.items()},
         )
 

@@ -151,6 +151,7 @@ def test_analysis_dialog_explains_impossible_lengths(window):
     rules = dialog.rules()
     assert (rules.fov, rules.min_clip_seconds, rules.max_clip_seconds) == (60, 9, 9)
     wheel(dialog.fields["min_clip_seconds"], 10, 120)  # scrolling past a field
+    wheel(dialog.zoom.slider, 10, 120)
     assert dialog.rules() == rules
 
 
@@ -159,7 +160,7 @@ def test_analysis_passes_its_suggestion_on(window, monkeypatch):
 
     def analyze(source, rules, progress, cancel, suggest_start, frames_dir):
         assert rules.prefer_front is False and rules.skip_empty is False
-        assert rules.show_visitors is True
+        assert rules.show_visitors is True and rules.max_zoom == 1.5
         suggest_start(0.5)
         return Project(
             source, 1, 6, rules, [Clip(0, 0.5, "new"), Clip(0.5, 1, "empty", enabled=False)]
@@ -177,6 +178,7 @@ def test_analysis_passes_its_suggestion_on(window, monkeypatch):
         dialog.skip_empty.setChecked(False)
         assert not dialog.visitors.isChecked()
         dialog.visitors.setChecked(True)
+        dialog.zoom.setValue(1.5)
         dialog.fields["max_clip_seconds"].setValue(15)
         dialog.accept()
         return dialog.result()

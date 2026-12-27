@@ -45,6 +45,7 @@ class Rules:
     prefer_front: bool = True  # show groups that arrive rather than those that leave
     skip_empty: bool = True  # a new analysis removes stretches in which nothing happens
     show_visitors: bool = False  # look at people who come right up to the camera and stay
+    max_zoom: float = 1.4  # of close-ups that a new analysis chooses; 1 means none
     opening: str = "planet"  # how the film begins, whichever clip comes first
 
     def validate(self) -> None:
@@ -66,6 +67,8 @@ class Rules:
             raise ValueError(tr("The field of view must be between 20 and 140 degrees"))
         if self.max_shot_seconds <= 0 or self.planet_every_seconds < 0:
             raise ValueError(tr("Invalid interval for cuts or tiny planets"))
+        if not 1 <= self.max_zoom <= 2:
+            raise ValueError(tr("The maximum zoom must be between 1 and 2"))
         if not -60 <= self.pitch <= 60:
             raise ValueError(tr("The tilt must be between -60 and 60 degrees"))
 

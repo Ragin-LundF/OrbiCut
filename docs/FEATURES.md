@@ -15,7 +15,7 @@ What Orbicut can do today, and where it stops.
 - Movement analysis: finds what moves in front of a standing background, compensating the
   panorama's own rotation. Reads only keyframes when they are about 2 s apart or less.
 - One calm shot per clip (fixed view or eased pan with a speed limit).
-- Cuts to other busy directions, close-ups, crossfade, whip pan and planet transitions, and
+- Cuts to other busy directions, wider pictures, a few close-ups with a zoom limit of your choice, crossfade, whip pan and planet transitions, and
   tiny planet views.
 - Prefers groups that arrive to groups that leave, so that faces are seen rather than backs. This
   follows from the walking direction and can be switched off.

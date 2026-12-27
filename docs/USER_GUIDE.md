@@ -158,6 +158,12 @@ begin the film later; you can bring the part back by restoring its clips.
 and choose arriving groups more often. You choose it when you start an analysis. Switch it off if the
 camera moved to another place during the recording, or if people walk in all directions.
 
+## Close-ups
+
+When nothing better is to be seen elsewhere, a long shot is broken up by a wider picture and now and
+then by a close-up. **Max. zoom**, chosen when you start an analysis, limits these close-ups: more
+zoom looks less sharp, and 1 leaves them out. You can still zoom every clip yourself.
+
 ## Empty scenes
 
 With **Leave out empty scenes**, chosen when you start an analysis, it removes stretches of 12

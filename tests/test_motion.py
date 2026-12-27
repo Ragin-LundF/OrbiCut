@@ -57,11 +57,15 @@ def test_consecutive_shots_continue_exactly_or_cut_clearly():
     assert max(jumps) >= 30
 
 
-def test_long_shots_are_broken_up_by_close_ups_or_another_busy_direction():
+def test_long_shots_are_broken_up_by_another_zoom_or_another_busy_direction():
     lonely = plan(
-        moving([lambda s: 40], count=64), 64, Rules(max_shot_seconds=16, planet_every_seconds=0)
+        moving([lambda s: 40], count=96), 96, Rules(max_shot_seconds=16, planet_every_seconds=0)
     )
-    assert [c.zoom for c in lonely] == [1, 1, 1.6, 1.6, 1, 1, 1.6, 1.6]
+    # Mostly a wider picture, now and then a close-up.
+    assert [c.zoom for c in lonely[::2]] == [1, 0.75, 1, 0.75, 1, 1.4]
+    assert all(a.zoom == b.zoom for a, b in zip(lonely[::2], lonely[1::2], strict=True))
+    rules = Rules(max_shot_seconds=16, planet_every_seconds=0, max_zoom=1)
+    assert {c.zoom for c in plan(moving([lambda s: 40], count=96), 96, rules)} == {1, 0.75}
     assert {c.transition for c in lonely} == {"cut"}
     tracks = [lambda s: 40, lambda s: -100]
     busy = moving(tracks, count=64)

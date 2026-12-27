@@ -11,5 +11,6 @@
   "prefer_front": true,
   "skip_empty": true,
   "show_visitors": false,
+  "max_zoom": 1.4,
   "opening": "planet"
 }

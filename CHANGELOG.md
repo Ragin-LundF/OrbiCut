@@ -33,6 +33,8 @@
   beside it. Changing overviews, up to almost a tiny planet, show them together with the camera
   people; close-ups are rare. Off by default.
 - Overview as a third view beside Normal and Tiny planet.
+- Fewer and wider close-ups: long shots mostly cut to a wider picture instead. The analysis dialog
+  has a limit, **Max. zoom** (1.4 at first, 1 for no close-ups); before it was always 1.6.
 - Leave out empty scenes: the analysis removes stretches of 12 seconds or more in which the street
   is free and hardly anything moves. They stay in the list and can be brought back. Can be
   switched off.
