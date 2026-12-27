@@ -42,6 +42,10 @@ def in_transition(clip: Clip, time: float) -> bool:
     return 0 <= time - clip.start < seconds
 
 
+def in_opening(rules: Rules, film_time: float) -> bool:
+    return film_time < TRANSITION_SECONDS[rules.opening]
+
+
 def blend(a: Camera, b: Camera, share: float) -> Camera:
     share = share * share * (3 - 2 * share)
     return Camera(
@@ -71,10 +75,13 @@ def render(
     width: int,
     height: int,
     frame_seconds: float = 1 / 25,
+    film_time: float = math.inf,
 ) -> np.ndarray:
     """Picture at a source time; ``previous`` is the clip shown before this one, if any.
 
     Transitions show both cameras in the same source frame, so they never change timing.
+    ``film_time`` counts from the start of the film and brings in its opening effect, which may
+    last longer than the first clip. Leave it out for a picture on its own.
     """
 
     def view(camera: Camera) -> np.ndarray:
@@ -83,6 +90,11 @@ def render(
         )
 
     target = shot(clip, rules, time)
+    if in_opening(rules, film_time):
+        share = film_time / TRANSITION_SECONDS[rules.opening]
+        if rules.opening == "planet":
+            return view(through_planet(None, target, share))
+        return cv2.convertScaleAbs(view(target), alpha=share)
     seconds = min(TRANSITION_SECONDS[clip.transition], (clip.end - clip.start) / 2)
     if not in_transition(clip, time):
         return view(target)

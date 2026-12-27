@@ -81,12 +81,27 @@ def load_project(path: str | Path) -> Project:
         for number, clip in enumerate(data["clips"], 1)
     ]
     project = build_from_json(Project, data, tr("Project"))
+    if "opening" not in rules:
+        project.rules.opening = _former_opening(project.clips)
     project.validate()
     if relative:
         candidate = Path(path).resolve().parent / relative
         if candidate.is_file():
             project.source = str(candidate.resolve())
     return project
+
+
+def _former_opening(clips: list[Clip]) -> str:
+    """Files from before the opening effect kept it in the first clip, even if that is removed."""
+    first = next((clip for clip in clips if clip.enabled), None)
+    begins = {clip.transition for clip in (first, *clips[:1]) if clip}
+    return (
+        "planet"
+        if "planet" in begins
+        else "fade"
+        if first and first.transition == "fade"
+        else "cut"
+    )
 
 
 def _same_file(a: Path, b: Path) -> bool:

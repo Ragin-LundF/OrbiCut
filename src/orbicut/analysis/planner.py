@@ -57,6 +57,29 @@ def _best_shot(
     return best
 
 
+# The film may begin slowly; only a clear jump of movement is worth a suggestion.
+CLEAR_JUMP = 3.5
+
+
+def quiet_start(motion: Motion, rules: Rules) -> float | None:
+    """Time shortly before the action begins, if hardly anything happens until then."""
+    ahead, shortest = round(60 / motion.interval), math.ceil(20 / motion.interval)
+    movement = np.fft.rfft(salience(motion.activity, motion.interval), axis=1)
+    in_view = np.fft.irfft(movement * _window(rules.fov), n=BINS, axis=1).max(axis=1)
+    latest = min(round(600 / motion.interval), len(in_view) // 4, len(in_view) - ahead)
+    if latest <= shortest:
+        return None
+    total = np.concatenate([[0], np.cumsum(in_view)])
+    starts = np.arange(shortest, latest)
+    before = total[starts] / starts
+    after = (total[starts + ahead] - total[starts]) / ahead
+    # Hardly any floor here: a higher one would move the start into the action.
+    best = int(np.argmax(after / np.maximum(before, 1e-3)))
+    if after[best] < CLEAR_JUMP * max(before[best], 0.1) or after[best] < np.median(in_view):
+        return None
+    return float(starts[best] * motion.interval - 3)
+
+
 def plan(motion: Motion, duration: float, rules: Rules) -> list[Clip]:
     """One calm shot per segment, varied by cuts, close-ups, transitions and tiny planets.
 
@@ -66,7 +89,10 @@ def plan(motion: Motion, duration: float, rules: Rules) -> list[Clip]:
     """
     rules.validate()
     directions = (np.arange(BINS) + 0.5) * 360 / BINS - 180
-    spectrum = np.fft.rfft(salience(motion.activity, motion.interval), axis=1)
+    movement = salience(motion.activity, motion.interval)
+    if motion.front is not None:
+        movement = movement * motion.front
+    spectrum = np.fft.rfft(movement, axis=1)
     tight_fov = math.degrees(2 * math.atan(math.tan(math.radians(rules.fov / 2)) / CLOSE_UP))
     wide = np.fft.irfft(spectrum * _window(rules.fov), n=BINS, axis=1)
     tight = np.fft.irfft(spectrum * _window(tight_fov), n=BINS, axis=1)
@@ -111,7 +137,7 @@ def plan(motion: Motion, duration: float, rules: Rules) -> list[Clip]:
             # Without movement there is nothing to pan to.
             pan, changed = (pan if score > 0 else 0.0), False
         if rules.planet_every_seconds:
-            if not clips or was_planet:
+            if was_planet:
                 transition, changed = "planet", True
             elif changed and start - planet_time >= rules.planet_every_seconds:
                 view, transition, planet_time, zoom = "planet", "planet", end, 1.0

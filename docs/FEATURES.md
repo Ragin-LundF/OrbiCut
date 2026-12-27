@@ -17,6 +17,10 @@ What Orbicut can do today, and where it stops.
 - One calm shot per clip (fixed view or eased pan with a speed limit).
 - Cuts to other busy directions, close-ups, crossfade, whip pan and planet transitions, and
   tiny planet views.
+- Prefers groups that arrive to groups that leave, so that faces are seen rather than backs. This
+  follows from the walking direction and can be switched off.
+- Opening effect of the film (planet flight, fade in, none), whichever clip comes first.
+- Offers to leave out a quiet beginning; nothing is removed without asking.
 - Clips with little movement are marked for manual review; no footage is dropped.
 - Adjustable rules, for example clip length, pan speed, field of view and tilt.
 
@@ -33,8 +37,9 @@ What Orbicut can do today, and where it stops.
 
 ## Export
 
-- Flat 16:9 MP4, H.264 video and AAC stereo sound from the first audio track, at the source
-  frame rate.
+- Flat 16:9 MP4 or MKV with H.264, H.265 or AV1 video (as far as the installed FFmpeg can encode
+  them) and AAC stereo sound from the first audio track, at the source frame rate.
+- Three quality levels: small file, standard, high.
 - 720p, 1080p or 4K; 720p only on the command line.
 - Sound is one continuous, sample-exact stream.
 - Progress and cancellation; an existing file is never overwritten and nothing partial is left
@@ -52,6 +57,9 @@ What Orbicut can do today, and where it stops.
 - Following is optical flow: it can stick to the background or be taken over by someone passing
   in front.
 - The panorama's rotation is not compensated between manual keyframes.
+- Orbicut knows the walking direction, not faces: somebody who turns around is judged wrongly. It
+  assumes that everyone passes the camera the same way for the whole film. Both this and the
+  search for a quiet beginning were tried on one real film only.
 - Clip boundaries are time windows, not detected events.
 - No proxy files.
 - Constant frame rate is assumed; variable frame rate and long-GOP seeking are not guaranteed

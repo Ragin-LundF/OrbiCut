@@ -59,7 +59,7 @@ def test_schema_1_file_loads_and_is_upgraded_with_backup(folder):
     project = load_project(path)
     assert project.clips == [Clip(0, 2, "a", [Keyframe(0, 5)], enabled=False)]
     # The former camera looked at the horizon; the upgrade must not tilt finished edits.
-    assert project.rules == Rules(fov=70, pitch=0)
+    assert project.rules == Rules(fov=70, pitch=0, opening="cut")
     save_project(project, path)
     assert json.loads(path.read_text())["schema_version"] == 2
     assert json.loads((folder / "alt.fc.json.bak").read_text()) == legacy
@@ -162,3 +162,32 @@ def test_other_video_is_rejected(folder, capsys):
     assert exit_info.value.code == 1
     assert "does not match" in capsys.readouterr().err
     assert not (folder / "cut.mp4").exists()
+
+
+@pytest.mark.parametrize(
+    ("transitions", "enabled", "opening"),
+    [
+        (("planet", "whip"), (True, True), "planet"),
+        (("planet", "whip"), (False, True), "planet"),  # lost by removing the beginning
+        (("cut", "fade"), (False, True), "fade"),
+        (("fade", "whip"), (False, True), "cut"),
+        (("planet", "cut"), (False, False), "planet"),
+    ],
+)
+def test_older_files_keep_how_their_film_begins(folder, transitions, enabled, opening):
+    project = build(folder / "media" / "source.mp4")
+    for clip, transition, shown in zip(project.clips, transitions, enabled, strict=True):
+        clip.transition, clip.enabled = transition, shown
+    path = folder / "p.json"
+    save_project(project, path)
+    data = json.loads(path.read_text())
+    del data["rules"]["opening"], data["rules"]["prefer_front"]
+    path.write_text(json.dumps(data))
+    rules = load_project(path).rules
+    assert (rules.opening, rules.prefer_front) == (opening, True)
+
+
+@pytest.mark.parametrize("change", [{"opening": "whip"}, {"prefer_front": 1}])
+def test_invalid_opening_and_front_rules_are_rejected(change):
+    with pytest.raises(ValueError, match="opening"):
+        Rules(**change).validate()

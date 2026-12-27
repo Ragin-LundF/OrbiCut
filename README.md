@@ -13,7 +13,7 @@ modified.
 - Automatic edit: movement analysis, smooth pans, cuts, close-ups, transitions, tiny planets.
 - Direct the camera yourself: drag the picture, set keyframes, or click a group to follow it.
 - Preview with original sound, graphical timeline, remove unwanted parts, undo.
-- MP4 export (H.264/AAC) in 720p, 1080p or 4K; cancellable, with progress.
+- MP4 and MKV export (H.264, H.265, AV1) in 720p, 1080p or 4K; cancellable, with progress.
 - English user interface, switchable to German.
 - GUI and command line.
 
@@ -40,7 +40,7 @@ The pinned versions were tested on macOS (Apple silicon). Other platforms are no
 orbicut gui
 ```
 
-Open a video, press **Analyze**, check the clips, then **Export MP4**.
+Open a video, press **Analyze**, check the clips, then **Export**.
 
 To try the workflow without footage, on the command line:
 

@@ -28,6 +28,7 @@ from orbicut.analysis.analyze import analyze
 from orbicut.camera.shots import render
 from orbicut.gui.camera_tools import CameraTools
 from orbicut.gui.clip_table import ClipTable
+from orbicut.gui.export_dialog import ExportDialog
 from orbicut.gui.player import Player
 from orbicut.gui.recovery import Recovery
 from orbicut.gui.sidebar import Sidebar
@@ -35,7 +36,7 @@ from orbicut.gui.texts import Texts
 from orbicut.gui.widgets import Preview, Timeline, clock
 from orbicut.gui.worker import Worker
 from orbicut.i18n import LANGUAGES, set_language, tr
-from orbicut.media.export import SIZES, export
+from orbicut.media.export import export
 from orbicut.media.source import check_source, probe
 from orbicut.project.editing import (
     between,
@@ -82,6 +83,7 @@ class Window(QMainWindow):
         self.history = []
         self.undone = []  # what redo brings back, newest last
         self.play_after_job = False
+        self.quiet_start = None  # where the last analysis would begin the film
         self.covered = []  # what the full-screen preview hides; empty outside of it
         self.buttons = []
         self.setWindowTitle("Orbicut")
@@ -115,6 +117,7 @@ class Window(QMainWindow):
         self.sidebar = Sidebar(self.texts, self)
         self.sidebar.rules_changed.connect(self.rules_changed)
         self.sidebar.lens_changed.connect(self.show_view)
+        self.sidebar.opening_changed.connect(self.opening_changed)
         self.sidebar.yaw_chosen.connect(self.apply_yaw)
         self.sidebar.clip_changed.connect(self.edit_clip)
         self.sidebar.trim_chosen.connect(self.trim_here)
@@ -154,7 +157,7 @@ class Window(QMainWindow):
             self.preview.setText(
                 tr(
                     "Open a 360° video to begin\n\n"
-                    "Then analyze it, check the clips and export them as MP4"
+                    "Then analyze it, check the clips and export the film"
                 )
             )
         if not self.busy:
@@ -205,18 +208,10 @@ class Window(QMainWindow):
             ("Open project", self.load),
             ("Save", self.save),
             ("Analyze", self.analyze_video),
-            ("Export MP4", self.render),
+            ("Export", self.render),
         ):
             header.addWidget(self.button(text, action))
         self.buttons[-1].setObjectName("primary")
-        self.size_choice = QComboBox()
-        self.texts.text(self.size_choice.setAccessibleName, "Export resolution")
-        self.texts.text(
-            self.size_choice.setToolTip, "Export resolution · 4K takes considerably longer"
-        )
-        for text, name in (("Full HD · 1080p", "1080p"), ("4K · 2160p", "4k")):
-            self.size_choice.addItem(text, name)
-        header.insertWidget(header.count() - 1, self.size_choice)
         self.always_available = self.buttons[:2]
         return header
 
@@ -358,6 +353,12 @@ class Window(QMainWindow):
                 tr("Settings changed · clip lengths take effect after a new analysis")
             )
 
+    def opening_changed(self):
+        if self.project:
+            self.dirty = True
+            self.go_to(source_time(self.project.clips, 0) or 0)  # show what was chosen
+            self.status.setText(tr("Opening changed · press play to see it"))
+
     def guard_discard(self):
         return (
             not self.dirty
@@ -469,6 +470,12 @@ class Window(QMainWindow):
         if end - start < 1 / self.project.fps:
             self.status.setText(tr("Nothing removed · beginning and end are at the same position"))
             return
+        self.remove_part(start, end)
+        clip = self.camera.clip_at(time)
+        if clip and not clip.enabled:
+            self.show_frame()  # continue where the two ends meet
+
+    def remove_part(self, start, end):
         text = tr(
             "Removed: {start} to {end}", start=self.film_clock(start), end=self.film_clock(end)
         )
@@ -477,9 +484,6 @@ class Window(QMainWindow):
         for clip in between(self.project.clips, start, end):
             clip.enabled, clip.pinned = False, True
         self.show_clips()
-        clip = self.camera.clip_at(time)
-        if clip and not clip.enabled:
-            self.show_frame()  # continue where the two ends meet
         self.status.setText(text)
 
     def peek(self, time):
@@ -583,6 +587,7 @@ class Window(QMainWindow):
             width,
             round(width * 9 / 16),
             1 / self.project.fps,
+            self.camera.film_time(clip),
         )
         if width < full:
             view = cv2.resize(view, (full, round(full * 9 / 16)))
@@ -661,6 +666,7 @@ class Window(QMainWindow):
         clip = self.project.clips[row]
         clip.enabled, clip.pinned = enabled, True
         self.show_length()
+        self.update_controls()
         self.show_view()
 
     def apply_yaw(self, yaw):
@@ -745,24 +751,32 @@ class Window(QMainWindow):
         ready = not self.busy and self.project is not None
         for button in self.buttons:
             button.setEnabled(ready or (not self.busy and button in self.always_available))
-        self.sidebar.set_enabled(not self.busy, ready and self.table.currentRow() >= 0)
+        row = self.table.currentRow()
+        first = self.project and next(
+            (n for n, c in enumerate(self.project.clips) if c.enabled), None
+        )
+        self.sidebar.set_enabled(not self.busy, ready and row >= 0, row >= 0 and row == first)
         self.undo_button.setEnabled(
             ready and (bool(self.history) or self.timeline.mark is not None)
         )
         self.redo_button.setEnabled(ready and bool(self.undone))
         self.timeline.editable = ready
         self.table.setEnabled(not self.busy)
-        self.size_choice.setEnabled(not self.busy)
         self.slider.setEnabled(self.project is not None)
 
     def analyze_video(self):
         if self.project:
             try:
                 source, rules = self.project.source, self.rules()
+                self.quiet_start = None
+
+                def suggest(time):
+                    self.quiet_start = time
+
                 self.run_job(
                     tr("Analysis"),
                     lambda progress, cancel: analyze(
-                        source, rules, progress=progress, cancel=cancel
+                        source, rules, progress, cancel, suggest_start=suggest
                     ),
                     self.analysis_done,
                 )
@@ -784,6 +798,26 @@ class Window(QMainWindow):
         if wishes:
             kept = tr("{count} of your own edits kept", count=len(wishes))
             self.status.setText(f"{self.status.text()} · {kept}")
+        if self.quiet_start and not self.closing:
+            QTimer.singleShot(0, self.offer_start)  # once the job has ended
+
+    def offer_start(self):
+        """Offer to leave out a quiet beginning, unless the user has already worked on it."""
+        time, self.quiet_start = self.quiet_start, None
+        if not time or any(c.pinned and c.start < time for c in self.project.clips):
+            return
+        answer = QMessageBox.question(
+            self,
+            tr("Quiet beginning"),
+            tr(
+                "Hardly anything happens before {time}. Let the film begin there?\n\n"
+                "The part stays in the table and can be brought back.",
+                time=clock(time)[:-3],
+            ),
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.remove_part(0, time)
+            self.go_to(source_time(self.project.clips, 0) or 0)
 
     def save(self):
         if self.project:
@@ -844,27 +878,26 @@ class Window(QMainWindow):
             project.source = path
 
     def render(self):
-        if self.project:
-            path, _ = QFileDialog.getSaveFileName(
-                self,
-                tr("Export MP4 in {size} (new file name)", size=self.size_choice.currentText()),
-                f"cut-{self.size_choice.currentData()}.mp4",
-                "Video (*.mp4)",
+        if not self.project:
+            return
+        length = clock(film_duration(self.project.clips))
+        name = f"{Path(self.project.source).stem}-{tr('film')}"
+        dialog = ExportDialog(self, name, length, self.settings)
+        if dialog.exec() != ExportDialog.DialogCode.Accepted:
+            return
+        path, ((width, height), codec, quality) = dialog.target(), dialog.options()
+        try:
+            project = copy.deepcopy(self.project)
+            project.rules = self.rules()
+            self.run_job(
+                tr("Export"),
+                lambda progress, cancel: export(
+                    project, path, width, height, progress, cancel, codec, quality
+                ),
+                lambda _: self.status.setText(tr("Export finished: {path}", path=path)),
             )
-            if path:
-                try:
-                    project = copy.deepcopy(self.project)
-                    project.rules = self.rules()
-                    width, height = SIZES[self.size_choice.currentData()]
-                    self.run_job(
-                        tr("Export"),
-                        lambda progress, cancel: export(
-                            project, path, width, height, progress=progress, cancel=cancel
-                        ),
-                        lambda _: self.status.setText(tr("Export finished: {path}", path=path)),
-                    )
-                except EXPECTED_ERRORS as exc:
-                    self.error(str(exc))
+        except EXPECTED_ERRORS as exc:
+            self.error(str(exc))
 
     def error(self, message):
         self.status.setText(message)

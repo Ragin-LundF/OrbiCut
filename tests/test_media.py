@@ -11,7 +11,8 @@ from orbicut.analysis.motion import BINS, Motion
 from orbicut.analysis.people import PeopleDetector
 from orbicut.analysis.planner import plan
 from orbicut.demo import create_demo
-from orbicut.media.export import export
+from orbicut.media import export as export_module
+from orbicut.media.export import CODECS, available_codecs, export
 from orbicut.media.source import probe
 from orbicut.project.model import Clip, Keyframe, Project, Rules
 
@@ -173,3 +174,66 @@ def test_sound_runs_through_adjacent_clips_and_stays_in_sync(tmp_path):
     pieces = sound[: 48000 * 9 // 240 * 240].reshape(-1, 240).max(axis=1)[4:-4]
     quiet = np.flatnonzero(pieces < 4000) * 0.005
     assert len(quiet) <= 4 and all(abs(quiet + 0.02 - removed.start) < 0.05)
+
+
+@pytest.mark.parametrize("ending", [".mp4", ".mkv"])
+@pytest.mark.parametrize("codec", CODECS)
+def test_every_encoding_joins_clips_without_losing_frames(tmp_path, codec, ending):
+    if codec not in available_codecs():
+        pytest.skip("not in this FFmpeg")
+    source, target = tmp_path / "steps.mp4", tmp_path / f"cut{ending}"
+    # Every second one shade brighter, with a tone.
+    args = [
+        "-f",
+        "lavfi",
+        "-i",
+        "color=gray:s=512x256:r=24:d=4,geq=lum='60+40*floor(T)':cb=128:cr=128",
+    ]
+    args += ["-f", "lavfi", "-i", "sine=300:d=4", "-c:a", "aac"]
+    subprocess.run(["ffmpeg", "-v", "error", *args, str(source)], check=True)
+    clips = [Clip(0, 1, ""), Clip(1, 2, "", enabled=False), Clip(2, 3, ""), Clip(3, 4, "")]
+    project = Project(str(source), 4, 24, Rules(opening="cut"), clips)
+    export(project, target, 320, 180, codec=codec, quality="small")
+    probe_args = ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json"]
+    found = json.loads(subprocess.check_output([*probe_args, str(target)]))
+    video, sound = found["streams"]
+    assert video["codec_name"] == {"h264": "h264", "h265": "hevc", "av1": "av1"}[codec]
+    assert sound["codec_name"] == "aac"
+    if (codec, ending) == ("h265", ".mp4"):
+        assert video["codec_tag_string"] == "hvc1"
+    assert abs(float(found["format"]["duration"]) - 3) < 0.1
+    decode = ["ffmpeg", "-v", "error", "-i", str(target), "-map", "0:v", "-fps_mode", "passthrough"]
+    raw = subprocess.run(
+        [*decode, "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, check=True
+    )
+    assert not raw.stderr
+    shades = np.frombuffer(raw.stdout, np.uint8).reshape(-1, 180, 320).mean(axis=(1, 2))
+    assert len(shades) == 72
+    steps = shades.reshape(3, 24)
+    assert np.ptp(steps, axis=1).max() < 4 and np.diff(steps.mean(axis=1)).min() > 25
+
+
+def test_export_refuses_unknown_formats_and_missing_encoders(tmp_path, monkeypatch):
+    project = Project("missing.mp4", 1, 12, Rules(), [Clip(0, 1, "a")])
+    for name, options in (("a.avi", {}), ("a.mkv", {"codec": "x"}), ("a.mkv", {"quality": "x"})):
+        with pytest.raises(ValueError, match="MP4 or MKV"):
+            export(project, tmp_path / name, **options)
+    monkeypatch.setattr(export_module, "available_codecs", lambda: {"h264"})
+    with pytest.raises(RuntimeError, match="cannot encode AV1"):
+        export(project, tmp_path / "a.mkv", codec="av1")
+
+
+def test_exported_film_opens_with_the_effect_after_a_removed_beginning(tmp_path):
+    source = tmp_path / "demo.mp4"
+    create_demo(source, seconds=5, fps=6)
+    clips = [Clip(0, 1, "", enabled=False), Clip(1, 2, "", transition="whip"), Clip(2, 5, "")]
+    pictures = {}
+    for opening in ("planet", "cut"):
+        target = tmp_path / f"{opening}.mp4"
+        export(Project(str(source), 5, 6, Rules(opening=opening), clips), target, 320, 180)
+        capture = cv2.VideoCapture(str(target))
+        pictures[opening] = [capture.read()[1].astype(int) for _ in range(24)]
+        capture.release()
+    apart = [np.abs(a - b).mean() for a, b in zip(pictures["planet"], pictures["cut"], strict=True)]
+    # 2.5 s at 6 frames per second, although the first clip lasts only one second.
+    assert min(apart[0], apart[7]) > 5 and max(apart[15:]) < 2

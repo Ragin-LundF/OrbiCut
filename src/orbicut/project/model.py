@@ -14,6 +14,9 @@ VIEWS = ("normal", "planet")
 TRANSITIONS = ("cut", "fade", "whip", "planet")
 
 
+OPENINGS = ("planet", "fade", "cut")
+
+
 # Clip labels are stored in project files as they are; only the display is translated.
 SUGGESTED = "Suggested group"
 REVIEW = "Check manually"
@@ -37,9 +40,14 @@ class Rules:
     pitch: float = -12.0
     max_shot_seconds: float = 24.0
     planet_every_seconds: float = 300.0
+    prefer_front: bool = True  # show groups that arrive rather than those that leave
+    opening: str = "planet"  # how the film begins, whichever clip comes first
 
     def validate(self) -> None:
-        if not all(math.isfinite(v) for v in asdict(self).values()):
+        values = asdict(self)
+        if values.pop("opening") not in OPENINGS or type(values.pop("prefer_front")) is not bool:
+            raise ValueError(tr("Unknown opening or invalid choice for groups from the front"))
+        if not all(math.isfinite(v) for v in values.values()):
             raise ValueError(tr("Rules must contain finite numbers"))
         if not 0.1 <= self.sample_seconds <= 10:
             raise ValueError(tr("The analysis interval must be between 0.1 and 10 seconds"))

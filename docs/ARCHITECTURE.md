@@ -35,8 +35,8 @@ The diagram shows the main dependencies.
 | `media/source.py` | Probe and source checks |
 | `media/streaming.py` | Picture and sound decoding for the preview |
 | `media/export.py` | Render, encode, join, sound, publish |
-| `analysis/` | `motion`, `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
-| `gui/` | `app` (startup), `window` (ties everything together), `player` (playback with sound clock), `camera_tools` (drag, keyframes, follow a group), `sidebar`, `clip_table`, `widgets` (preview, timeline), `recovery` (automatic backup), `worker` (background jobs), `texts` (live language switch), `theme` |
+| `analysis/` | `motion`, `walking` (where groups come from), `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
+| `gui/` | `app` (startup), `window` (ties everything together), `player` (playback with sound clock), `camera_tools` (drag, keyframes, follow a group), `sidebar`, `clip_table`, `widgets` (preview, timeline), `export_dialog`, `recovery` (automatic backup), `worker` (background jobs), `texts` (live language switch), `theme` |
 
 The `project` package is independent of Qt, OpenCV and FFmpeg. Rules example:
 `config/default.json`.
@@ -56,7 +56,10 @@ source frame rate. Clip boundaries snap to the source frame grid.
    are read; otherwise the whole video is decoded.
 3. Estimate panorama rotation from the skyline and align samples to fixed scene directions.
 4. Measure salient movement per direction against a median background.
-5. Plan one calm shot per time window, with cuts, close-ups, transitions and tiny planets,
+5. Unless switched off, compare pairs of pictures from up to 90 moments by optical flow. The widest
+   range in which nearly everyone moves to the same side is the street; the half where people
+   leave gets a lower weight.
+6. Plan one calm shot per time window, with cuts, close-ups, transitions and tiny planets,
    and write keyframes. Windows without enough movement are marked for review.
 
 A new analysis puts the user's pinned clips back over their ranges.
@@ -70,7 +73,7 @@ Preview and export share the renderer in `camera/`.
 ## Export pipeline
 
 Each enabled clip is decoded in order, rendered by several threads and piped as raw video into
-FFmpeg (H.264). The segments are joined while one continuous sound stream, cut to the sample
+FFmpeg (H.264, H.265 or AV1). The segments are joined while one continuous sound stream, cut to the sample
 count of the pictures, is encoded to AAC. The finished file is published with an
 exclusive hard link in the destination folder, so existing files and the source are never
 overwritten. Temporary folders are removed on success, failure and cancellation. Publication

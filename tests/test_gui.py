@@ -20,7 +20,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QWidget
 
 from orbicut.demo import create_demo
-from orbicut.gui import camera_tools, player
+from orbicut.gui import camera_tools, export_dialog, player
+from orbicut.gui.export_dialog import ExportDialog
 from orbicut.gui.window import Window
 from orbicut.gui.worker import Worker
 from orbicut.i18n.de import TEXTS
@@ -86,13 +87,23 @@ def test_worker_delivers_errors_without_blocking_event_loop():
     assert ticks
 
 
+@pytest.fixture(autouse=True)
+def no_waiting_for_a_user(monkeypatch):
+    """A dialog that a test does not expect must fail, not wait forever."""
+    monkeypatch.setattr(ExportDialog, "exec", lambda *a: pytest.fail("unexpected dialog"))
+    for name in ("question", "warning"):
+        monkeypatch.setattr(QMessageBox, name, lambda *a: pytest.fail("unexpected dialog"))
+
+
 @pytest.fixture
 def window(tmp_path):
     app = QApplication.instance() or QApplication([])
     source = tmp_path / "demo.mp4"
     create_demo(source, seconds=1, fps=6)
     window = Window()
-    window.set_project(Project(str(source), 1, 6, Rules(), [Clip(0, 1, "test", [Keyframe(0, 0)])]))
+    # The opening effect would last longer than this film.
+    rules, clips = Rules(opening="cut"), [Clip(0, 1, "test", [Keyframe(0, 0)])]
+    window.set_project(Project(str(source), 1, 6, rules, clips))
     window.show()
     wait_until(lambda: window.frame is not None)
     yield window
@@ -145,29 +156,83 @@ def test_failed_job_shows_error_and_restores_controls(window, monkeypatch):
     assert not window.cancel.isEnabled()
 
 
-def test_real_export_reports_completion(window, monkeypatch, tmp_path):
+def answer_export(monkeypatch, folder, **choices):
+    """Fill in the export dialog as a user would, then press Export."""
+
+    def fill(dialog):
+        dialog.folder.setText(str(folder))
+        for name, value in choices.items():
+            field = getattr(dialog, name)
+            if name == "name":
+                field.setText(value)
+            else:
+                field.setCurrentIndex(field.findData(value))
+        dialog.start.click()
+        return dialog.result()
+
+    monkeypatch.setattr(ExportDialog, "exec", fill)
+
+
+def test_real_export_reports_completion_and_never_overwrites(window, monkeypatch, tmp_path):
     target = tmp_path / "cut.mp4"
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(target), ""))
+    target.write_bytes(b"mine")
+    answer_export(monkeypatch, tmp_path, name="cut.mp4")
     window.render()
     wait_until(lambda: window.buttons[0].isEnabled())
-    assert window.status.text() == f"Export finished: {target}"
-    assert target.exists()
+    assert window.status.text() == f"Export finished: {tmp_path / 'cut-2.mp4'}"
+    assert (tmp_path / "cut-2.mp4").exists() and target.read_bytes() == b"mine"
 
 
-@pytest.mark.parametrize(("name", "size"), [("1080p", (1920, 1080)), ("4k", (3840, 2160))])
-def test_export_uses_the_chosen_size(window, monkeypatch, tmp_path, name, size):
-    offered = []
-    target = tmp_path / "cut.mp4"
-    monkeypatch.setattr(
-        QFileDialog, "getSaveFileName", lambda *a: (offered.append(a[2]), (str(target), ""))[1]
-    )
-    window.size_choice.setCurrentIndex(window.size_choice.findData(name))
+@pytest.mark.parametrize(
+    ("ending", "size", "pixels"), [(".mp4", "1080p", (1920, 1080)), (".mkv", "4k", (3840, 2160))]
+)
+def test_export_uses_the_chosen_format_and_size(
+    window, monkeypatch, tmp_path, ending, size, pixels
+):
+    answer_export(monkeypatch, tmp_path, name="cut", format=ending, resolution=size)
     window.render()
-    assert not window.size_choice.isEnabled()
     wait_until(lambda: not window.busy)
-    capture = cv2.VideoCapture(str(target))
-    assert (capture.get(cv2.CAP_PROP_FRAME_WIDTH), capture.get(cv2.CAP_PROP_FRAME_HEIGHT)) == size
-    assert offered == [f"cut-{name}.mp4"]
+    capture = cv2.VideoCapture(str(tmp_path / f"cut{ending}"))
+    shown = capture.get(cv2.CAP_PROP_FRAME_WIDTH), capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    assert shown == pixels
+
+
+def test_cancelled_export_dialog_starts_nothing(window, monkeypatch):
+    monkeypatch.setattr(ExportDialog, "exec", lambda dialog: dialog.DialogCode.Rejected)
+    window.render()
+    assert not window.busy and window.worker is None
+
+
+def test_export_dialog_explains_problems_and_remembers_choices(window, tmp_path, monkeypatch):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(export_dialog, "available_codecs", lambda: {"h264", "h265"})
+    monkeypatch.setattr(export_dialog.shutil, "which", lambda name: name)
+    dialog = ExportDialog(window, "film", "00:01.00", settings)
+    dialog.folder.setText(str(tmp_path))
+    assert dialog.start.isEnabled() and dialog.start.isDefault()
+    assert "film.mp4" in dialog.note.text()
+    assert not dialog.codec.model().item(2).isEnabled()
+    assert "not in the installed FFmpeg" in dialog.codec.itemText(2)
+    for name in ("", " ", ".mp4", "a/b", "a:b"):
+        dialog.name.setText(name)
+        assert not dialog.start.isEnabled() and "file name" in dialog.note.text(), name
+    dialog.name.setText("film v1.2")
+    assert dialog.target() == tmp_path / "film v1.2.mp4"
+    dialog.folder.setText(str(tmp_path / "gone"))
+    assert not dialog.start.isEnabled() and "does not exist" in dialog.note.text()
+    dialog.folder.setText(str(tmp_path))
+    for field, value in (
+        (dialog.format, ".mkv"),
+        (dialog.codec, "h265"),
+        (dialog.resolution, "4k"),
+    ):
+        field.setCurrentIndex(field.findData(value))
+    dialog.start.click()
+    again = ExportDialog(window, "film", "00:01.00", settings)
+    assert again.target() == tmp_path / "film.mkv"
+    assert again.options() == ((3840, 2160), "h265", "standard")
+    settings.setValue("export/codec", "av1")  # chosen before with another FFmpeg
+    assert ExportDialog(window, "film", "", settings).codec.currentData() == "h264"
 
 
 def test_closing_cancels_running_job_and_still_protects_edits(window, monkeypatch):
@@ -1049,3 +1114,78 @@ def test_a_job_that_ends_in_full_screen_leaves_no_controls_behind(window):
     window.full_button.click()
     wait_until(lambda: not window.covered)
     assert visible_parts(window) == before
+
+
+def middle(window):
+    return window.preview.pixmap().toImage()
+
+
+def test_the_opening_stays_when_the_beginning_is_removed(window):
+    three_clips(window)
+    window.sidebar.opening.setCurrentIndex(window.sidebar.opening.findData("planet"))
+    wait_until(lambda: window.player.reading is None)
+    opened = middle(window)
+    window.sidebar.opening.setCurrentIndex(window.sidebar.opening.findData("cut"))
+    wait_until(lambda: window.player.reading is None)
+    plain = middle(window)
+    assert window.dirty and plain != opened and window.rules().opening == "cut"
+    window.sidebar.opening.setCurrentIndex(window.sidebar.opening.findData("planet"))
+    window.table.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    window.go_to(1 / 3)
+    wait_until(lambda: window.player.reading is None and window.time > 0.3)
+    with_planet = middle(window)
+    window.sidebar.opening.setCurrentIndex(window.sidebar.opening.findData("cut"))
+    wait_until(lambda: window.player.reading is None)
+    assert middle(window) != with_planet
+    # The removed clip itself is shown without it.
+    window.select_clip(0, 0)
+    assert window.camera.film_time(window.project.clips[0]) == float("inf")
+
+
+def test_the_first_clip_has_no_transition_of_its_own(window):
+    three_clips(window)
+    window.table.selectRow(0)
+    assert not window.sidebar.transition.isEnabled() and window.sidebar.view.isEnabled()
+    window.table.selectRow(1)
+    assert window.sidebar.transition.isEnabled()
+    window.table.item(0, 0).setCheckState(Qt.CheckState.Unchecked)
+    assert not window.sidebar.transition.isEnabled()
+
+
+def test_a_quiet_beginning_is_removed_only_on_request(window, monkeypatch):
+    questions = []
+    answer = QMessageBox.StandardButton.No
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: (questions.append(a[2]), answer)[1])
+    window.quiet_start = 0.5
+    window.offer_start()
+    assert "before 00:00" in questions[0] and ranges(window) == [(0, 6, True)]
+    answer = QMessageBox.StandardButton.Yes
+    window.offer_start()
+    assert len(questions) == 1  # asked once
+    window.quiet_start = 0.5
+    window.offer_start()
+    assert ranges(window) == [(0, 3, False), (3, 6, True)] and window.slider.value() == 0
+    # Now the beginning is the user's own decision.
+    window.quiet_start = 0.7
+    window.offer_start()
+    assert len(questions) == 2
+    window.undo_button.click()
+    assert ranges(window) == [(0, 6, True)]
+
+
+def test_analysis_passes_its_suggestion_on(window, monkeypatch):
+    offered = []
+
+    def analyze(source, rules, progress, cancel, suggest_start):
+        assert rules.prefer_front is False
+        suggest_start(0.5)
+        return Project(source, 1, 6, rules, [Clip(0, 1, "new")])
+
+    monkeypatch.setattr("orbicut.gui.window.analyze", analyze)
+    monkeypatch.setattr(
+        window, "offer_start", lambda: offered.append((window.busy, window.quiet_start))
+    )
+    window.sidebar.front.setChecked(False)
+    window.analyze_video()
+    wait_until(lambda: offered)
+    assert offered == [(False, 0.5)] and not window.sidebar.front.isChecked()

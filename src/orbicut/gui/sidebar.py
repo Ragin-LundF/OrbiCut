@@ -6,6 +6,7 @@ from functools import partial
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -25,11 +26,13 @@ TRANSITION_TEXTS = {
     "whip": "Whip pan",
     "planet": "Planet flight",
 }
+OPENING_TEXTS = {"planet": "Planet flight", "fade": "Fade in", "cut": "None"}
 
 
 class Sidebar(QVBoxLayout):
     rules_changed = Signal()
     lens_changed = Signal()  # visible at once, without a new analysis
+    opening_changed = Signal()
     yaw_chosen = Signal(float)
     trim_chosen = Signal(bool)  # the selected clip begins (False) or ends (True) here
     clip_changed = Signal(str, object)  # name and value of a setting of the selected clip
@@ -47,6 +50,13 @@ class Sidebar(QVBoxLayout):
         self.rule(form, "max_shot_seconds", "Cut after", " s", 1, 600)
         self.rule(form, "planet_every_seconds", "Tiny planet every", " s", 0, 3600)
         texts.text(self.fields["planet_every_seconds"].setSpecialValueText, "off")
+        self.front = QCheckBox()
+        texts.text(self.front.setText, "Prefer groups from the front")
+        texts.text(
+            self.front.setToolTip, "Finds out where groups come from and rarely shows their backs"
+        )
+        self.front.toggled.connect(lambda _: self.rules_changed.emit())
+        form.addRow(self.front)
         form = self.card("Camera · all clips")
         for name, label, low, high in (
             ("fov", "Field of view", 20, 140),
@@ -54,6 +64,13 @@ class Sidebar(QVBoxLayout):
         ):
             self.rule(form, name, label, " °", low, high)
             self.fields[name].valueChanged.connect(lambda _: self.lens_changed.emit())
+        self.opening = QComboBox()
+        for index, (key, text) in enumerate(OPENING_TEXTS.items()):
+            self.opening.addItem("", key)
+            texts.text(partial(self.opening.setItemText, index), text)
+        texts.text(self.opening.setToolTip, "How the film begins, whichever clip comes first")
+        self.opening.currentIndexChanged.connect(lambda _: self.opening_changed.emit())
+        self.add_row(form, "Opening", self.opening)
         form = self.card("Selected clip")
         self.yaw = self.number(form, "Direction", " °", -180, 180, 0)
         self.apply = QPushButton()
@@ -80,6 +97,7 @@ class Sidebar(QVBoxLayout):
             row.addWidget(button)
             self.trims.append(button)
         form.addRow(row)
+        self.show_rules(Rules())
         self.addStretch()
 
     def card(self, title):
@@ -128,13 +146,25 @@ class Sidebar(QVBoxLayout):
         return box
 
     def rules(self, current):
-        return replace(current, **{name: field.value() for name, field in self.fields.items()})
+        values = {name: field.value() for name, field in self.fields.items()}
+        return replace(
+            current,
+            **values,
+            prefer_front=self.front.isChecked(),
+            opening=self.opening.currentData(),
+        )
 
     def show_rules(self, rules):
         for name, field in self.fields.items():
             field.blockSignals(True)
             field.setValue(getattr(rules, name))
             field.blockSignals(False)
+        for widget in (self.front, self.opening):
+            widget.blockSignals(True)
+        self.front.setChecked(rules.prefer_front)
+        self.opening.setCurrentIndex(self.opening.findData(rules.opening))
+        for widget in (self.front, self.opening):
+            widget.blockSignals(False)
 
     def show_clip(self, clip):
         self.yaw.setValue(angle_delta(clip.yaw_at(clip.start), 0))
@@ -146,8 +176,10 @@ class Sidebar(QVBoxLayout):
         for widget in (self.zoom, self.view, self.transition):
             widget.blockSignals(False)
 
-    def set_enabled(self, rules, clip):
-        for field in self.fields.values():
+    def set_enabled(self, rules, clip, first):
+        for field in (*self.fields.values(), self.front, self.opening):
             field.setEnabled(rules)
         for widget in (self.yaw, self.apply, self.zoom, self.view, self.transition, *self.trims):
             widget.setEnabled(clip)
+        if first:
+            self.transition.setEnabled(False)  # the opening of the film takes its place

@@ -34,6 +34,7 @@ class Motion:
     interval: float
     heading: np.ndarray  # degrees; panorama yaw = fixed direction + heading
     activity: np.ndarray  # samples x BINS, share of moving pixels per fixed direction
+    front: np.ndarray | None = None  # weight per fixed direction, less where backs are seen
 
 
 def keyframe_interval(source: str) -> float:

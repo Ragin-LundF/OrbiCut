@@ -8,10 +8,10 @@ from PySide6.QtCore import QObject, Qt
 
 from orbicut.analysis.motion import HEIGHT, WIDTH
 from orbicut.analysis.tracking import follow
-from orbicut.camera.shots import in_transition, shot, yaw_of
+from orbicut.camera.shots import in_opening, in_transition, shot, yaw_of
 from orbicut.gui.widgets import TRACKED
 from orbicut.i18n import tr
-from orbicut.project.editing import add_key, insert
+from orbicut.project.editing import add_key, film_time, insert
 from orbicut.project.model import CAMERA, FOLLOWED, Clip, Keyframe, angle_delta
 
 FOCUS_SECONDS = 12
@@ -32,7 +32,7 @@ class CameraTools(QObject):
         if self.window.busy or self.window.frame is None:
             return
         rules, clip, _ = self.current_shot()
-        if clip.view == "planet" or (not self.look and in_transition(clip, self.window.time)):
+        if clip.view == "planet" or (not self.look and self.moving(rules, clip)):
             self.window.status.setText(
                 tr("The camera cannot be turned in a tiny planet or a transition")
             )
@@ -53,11 +53,21 @@ class CameraTools(QObject):
             return clip
         return replace(clip, keyframes=[Keyframe(clip.start, *self.look)], transition="cut")
 
+    def film_time(self, clip):
+        """Where the picture lies in the film; endless where no opening effect belongs."""
+        if self.look or not clip.enabled:
+            return math.inf
+        return film_time(self.window.project.clips, self.window.time)
+
+    def moving(self, rules, clip):
+        """Whether an effect moves the camera at the moment."""
+        return in_opening(rules, self.film_time(clip)) or in_transition(clip, self.window.time)
+
     def set_key(self):
         if self.window.busy or self.window.frame is None:
             return
         rules, clip, _ = self.current_shot()
-        if clip.view == "planet" or (not self.look and in_transition(clip, self.window.time)):
+        if clip.view == "planet" or (not self.look and self.moving(rules, clip)):
             self.window.status.setText(
                 tr("No keyframe is possible in a tiny planet or a transition")
             )
@@ -98,7 +108,7 @@ class CameraTools(QObject):
             return
         rules, clip, _ = self.current_shot()
         time = self.window.time
-        if in_transition(clip, time):
+        if self.moving(rules, clip):
             self.window.status.setText(tr("Please click the group after the transition"))
             return
         yaw, before = yaw_of(shot(self.looking(clip), rules, time), x, y), clip
@@ -159,9 +169,15 @@ class CameraTools(QObject):
         )
         fields = self.window.sidebar.fields
         rules = replace(
-            self.window.project.rules, fov=fields["fov"].value(), pitch=fields["pitch"].value()
+            self.window.project.rules,
+            fov=fields["fov"].value(),
+            pitch=fields["pitch"].value(),
+            opening=self.window.sidebar.opening.currentData(),
         )
-        return rules, clip, next(earlier, None)
+        previous = next(earlier, None)
+        if previous is None:
+            clip = replace(clip, transition="cut")  # the opening takes its place
+        return rules, clip, previous
 
     def show_tracking(self, time, view, points):
         """Let the user watch how a group is being followed."""

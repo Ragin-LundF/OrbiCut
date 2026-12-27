@@ -12,6 +12,13 @@
   edits.
 - Trim clips: drag a clip edge on the timeline, or let the selected clip begin (I) or end (O)
   with the picture shown. Cut-off footage stays available as a removed clip.
+- Prefer groups from the front: the analysis finds out which way people walk and rarely shows
+  their backs. Can be switched off; without a common walking direction nothing changes.
+- Opening effect for the film: planet flight, fade in or none. It applies to whichever clip comes
+  first and may last longer than that clip.
+- After the analysis, a quiet beginning is offered for removal.
+- Export as MKV and with H.265 or AV1, in three quality levels; `--codec` and `--quality` on the
+  command line.
 - Full-screen preview (F): only the picture and the playback bar; Esc or F leaves it.
 - Timeline zoom: + and −, Ctrl/Cmd with the mouse wheel, or pinching; the wheel scrolls.
 - Redo for clip edits.
@@ -29,7 +36,14 @@
 
 ### Changed
 
-- **Renamed FaschingCut to Orbicut**: package and command are now `orbicut`, suggested project
+- One **Export** button opens a dialog with folder, name, format, encoding, resolution and quality.
+  It remembers the last choices and picks a free name if the file exists.
+- The analysis takes longer when it looks for the walking direction (about 20 s more for 95 minutes
+  of 8K).
+- The transition of the first clip has no effect any more; the opening takes its place. Older
+  projects keep how they begin. A project whose planet flight was removed gets it back.
+- The export file must end in `.mp4` or `.mkv`.
+- **Renamed to Orbicut**: package and command are now `orbicut`, suggested project
   suffix is `.orbicut.json`. Old `.fc.json` projects still open. The scope is a general 360
   editor; parades are the first use case.
 - Code is organized into packages by responsibility (`project`, `camera`, `media`, `analysis`,
@@ -56,7 +70,7 @@
 
 ## 0.1.0 — 2026-12-26
 
-First prototype, under the name FaschingCut.
+First prototype.
 
 - OpenCV-based 360 view and local HOG group proposals.
 - Rule-based time segments, horizontal camera keyframes and JSON projects.

@@ -1,5 +1,6 @@
 import math
 import shutil
+from threading import Event
 
 import cv2
 import numpy as np
@@ -7,7 +8,8 @@ import pytest
 
 from orbicut.analysis.analyze import analyze
 from orbicut.analysis.motion import BINS, Motion, salience
-from orbicut.analysis.planner import plan
+from orbicut.analysis.planner import plan, quiet_start
+from orbicut.analysis.walking import DIRECTIONS, find_front, front_weight
 from orbicut.project.model import REVIEW, Rules, angle_delta
 
 needs_ffmpeg = pytest.mark.skipif(
@@ -70,10 +72,11 @@ def test_long_shots_are_broken_up_by_close_ups_or_another_busy_direction():
     assert {"whip", "cut", "fade"} == {c.transition for c in clips}
 
 
-def test_planets_open_the_film_and_return_at_the_chosen_interval():
+def test_planets_return_at_the_chosen_interval():
     motion = moving([lambda s: 40], count=112)
     clips = plan(motion, 112, Rules(planet_every_seconds=40))
-    assert clips[0].transition == "planet" and clips[0].view == "normal"
+    # The opening of the film is a rule of its own.
+    assert clips[0].transition == "cut" and clips[0].view == "normal"
     planets = [n for n, c in enumerate(clips) if c.view == "planet"]
     assert len(planets) == 2
     for n in planets:
@@ -141,3 +144,80 @@ def test_analysis_of_a_turning_panorama_finds_the_walker_not_the_spectators(tmp_
         assert clip.label != REVIEW
         actual = walker(time) + turning * time
         assert abs(angle_delta(clip.yaw_at(time), actual)) < project.rules.fov / 2
+
+
+def street(start, length, way, samples=30):
+    """Speed and share of movement: a one-way street, restless onlookers everywhere else."""
+    rng = np.random.default_rng(3)
+    speed = rng.choice([-6.0, 6.0], (samples, DIRECTIONS))
+    inside = (np.arange(DIRECTIONS) * 5 - 180 - start) % 360 < length
+    speed[:, inside] = np.where(rng.random((samples, inside.sum())) < 0.7, 6.0 * way, 1.0)
+    return speed, np.full((samples, DIRECTIONS), 0.3)
+
+
+def weight_at(weights, yaw):
+    return weights[int((yaw + 180) % 360 * BINS / 360)]
+
+
+@pytest.mark.parametrize(("start", "way"), [(-45, 1), (-45, -1), (110, 1), (110, -1)])
+def test_people_who_leave_count_less_also_across_the_seam(start, way):
+    weights = front_weight(*street(start, 150, way))
+    arriving, leaving = (start + 20, start + 130)[::way]
+    assert weight_at(weights, arriving) == 1
+    assert weight_at(weights, leaving) == pytest.approx(0.35)
+    assert weight_at(weights, start + 250) == 1  # nothing is known about the other side
+
+
+def test_without_a_common_way_nothing_is_preferred():
+    assert front_weight(*street(0, 0, 1)) is None
+    assert front_weight(*street(0, 40, 1)) is None  # too narrow for a street
+    assert front_weight(*street(0, 360, 1)) is None  # everything turns: not a street
+    speed, moving = street(-90, 150, 1)
+    assert front_weight(speed, moving * 0) is None
+    both = np.where(np.arange(DIRECTIONS) < DIRECTIONS // 2, 6.0, -6.0)
+    assert front_weight(np.tile(both, (30, 1)), moving) is None
+
+
+def test_planner_prefers_the_side_where_groups_arrive():
+    motion = moving([lambda s: -60, lambda s: 100], count=48)
+    motion.activity[:, BINS // 2 :] *= 1.5  # more movement where they leave
+    rules = Rules(max_shot_seconds=100, planet_every_seconds=0)
+    assert all(c.yaw_at(c.start) > 0 for c in plan(motion, 48, rules))
+    motion.front = front_weight(*street(-90, 220, 1))
+    assert all(c.yaw_at(c.start) < 0 for c in plan(motion, 48, rules))
+
+
+def test_quiet_beginning_is_found_only_with_a_clear_jump():
+    motion = moving([lambda s: 40], count=600)
+    motion.activity[:100] *= 0.1
+    motion.activity[300:] = 0.02
+    assert quiet_start(motion, Rules()) == pytest.approx(97, abs=2)
+    assert quiet_start(moving([lambda s: 40], count=600), Rules()) is None
+    assert quiet_start(moving([lambda s: 40], count=24), Rules()) is None
+    motion.activity[:] = 0
+    assert quiet_start(motion, Rules()) is None
+
+
+@needs_ffmpeg
+def test_walking_direction_is_measured_in_a_turning_panorama(tmp_path):
+    source, fps, seconds, turning = tmp_path / "street.mp4", 24, 44, 1.0
+    rng = np.random.default_rng(1)
+    noise = rng.integers(40, 215, (45, 180), np.uint8)
+    scene = cv2.resize(noise, (1440, 720), interpolation=cv2.INTER_LINEAR)
+    people = cv2.resize(
+        rng.integers(0, 255, (12, 180), np.uint8), (1440, 96), interpolation=cv2.INTER_LINEAR
+    )
+    street_ahead = slice(540, 1140)  # directions from -45 to 105
+    writer = cv2.VideoWriter(str(source), cv2.VideoWriter_fourcc(*"mp4v"), fps, (1440, 720))
+    for n in range(seconds * fps):
+        image = scene.copy()
+        walked = np.roll(people, round(n * 12 * 4 / fps), axis=1)  # 12 degrees per second
+        image[350:446, street_ahead] = walked[:, street_ahead]
+        image = np.roll(image, round(turning * n / fps * 4), axis=1)
+        writer.write(cv2.cvtColor(image, cv2.COLOR_GRAY2BGR))
+    writer.release()
+    heading, shares = np.arange(seconds) * turning, []
+    weights = find_front(str(source), seconds, heading, 1.0, shares.append, Event())
+    assert weight_at(weights, -30) == 1 and weight_at(weights, 90) < 0.5
+    assert shares[-1] == 1 and shares == sorted(shares)
+    assert find_front(str(source), 20, heading, 1.0, shares.append, Event()) is None

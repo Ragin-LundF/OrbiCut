@@ -24,7 +24,7 @@ Clip:
 | `enabled` | true | Part of the export |
 | `zoom` | 1.0 | 0.5 to 4 |
 | `view` | `normal` | `normal` or `planet` |
-| `transition` | `cut` | Into this clip: `cut`, `fade`, `whip`, `planet` |
+| `transition` | `cut` | Into this clip: `cut`, `fade`, `whip`, `planet`; without effect in the first clip of the film |
 | `pinned` | false | A user decision that a new analysis keeps |
 
 Keyframe: `time` (strictly increasing, inside the clip), `yaw` in degrees (may be unwrapped
@@ -34,7 +34,7 @@ or in none), `user` (set by hand).
 ## Rules
 
 `config/default.json` holds the default profile; `analyze --rules` accepts the same fields.
-All values must be finite.
+All numbers must be finite.
 
 | Field | Default | Valid | Meaning |
 |---|---|---|---|
@@ -47,6 +47,8 @@ All values must be finite.
 | `pitch` | -12.0 | -60 to 60 | Camera tilt; positive looks up |
 | `max_shot_seconds` | 24.0 | > 0 | Vary the shot after this time |
 | `planet_every_seconds` | 300.0 | >= 0 | Minimum distance between tiny planets; 0 means none |
+| `prefer_front` | true | true, false | Show arriving rather than leaving groups |
+| `opening` | `planet` | `planet`, `fade`, `cut` | How the film begins; `cut` means no effect |
 
 Very short sources or infeasible minimum/maximum combinations can produce shorter clips.
 
@@ -55,10 +57,12 @@ Very short sources or infeasible minimum/maximum combinations can produce shorte
 - Schema 1 lacks only `source_relative`. It loads unchanged and is written as schema 2 on the
   next save. A removed rule, `smoothing`, is ignored; projects without `pitch` keep a level
   horizon (0).
+- Files without `opening` get it from the transition of their first clip, even if that clip is
+  removed.
 - Clip labels are stored in English and translated only for display. Known German labels of
   older projects are converted on load.
 - Unknown versions, unknown fields and invalid values are rejected with the field name.
-- Version 0.1.0 (FaschingCut) cannot open schema 2 files.
+- Version 0.1.0 cannot open schema 2 files.
 - A relinked video must match duration (within one frame) and frame rate (within 0.01).
 - Saving is atomic and keeps the previous file as `<name>.bak`. A project can never overwrite
   its source video.

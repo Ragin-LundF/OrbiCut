@@ -16,7 +16,8 @@ choice is remembered.
 3. **Analyze**. This creates the clips; it can be cancelled.
 4. Review: click the timeline or the table, play the preview, correct what you like.
 5. **Save** the project (suggested suffix `.orbicut.json`).
-6. Choose the resolution and **Export MP4** under a new file name.
+6. **Export**: choose folder, name, format (MP4, MKV), encoding, resolution and quality. Enter
+   starts with the last choices.
 
 Changes to field of view and tilt show at once. Changes to clip lengths, pan speed and other
 planning rules need a new analysis. Rules are explained in
@@ -74,7 +75,8 @@ planning rules need a new analysis. Rules are explained in
 ```bash
 orbicut demo OUTPUT.mp4
 orbicut analyze SOURCE PROJECT [--rules config/default.json]
-orbicut export PROJECT OUTPUT.mp4 [--size 720p|1080p|4k]
+orbicut export PROJECT OUTPUT.mp4|OUTPUT.mkv [--size 720p|1080p|4k]
+               [--codec h264|h265|av1] [--quality small|standard|high]
 orbicut evaluate PROJECT ANNOTATION.json
 orbicut gui
 ```
@@ -97,11 +99,30 @@ Errors end with exit code 1; Ctrl+C cleans up and ends with code 130.
 | Video is rejected | It must be a stitched 2:1 file the decoder can read; check with `ffprobe` |
 | FFmpeg missing | Install FFmpeg and ffprobe and put them on `PATH` |
 | Source video moved | Open the project in the GUI and choose the video; length and frame rate must match |
-| Destination exists | Choose a new name; Orbicut never overwrites |
+| Destination exists | Orbicut never overwrites; the dialog adds a number, the command line asks for a new name |
 | Export fails when finishing | The destination drive must support hard links; export to another drive |
 | Project is damaged | Open `<name>.bak` |
 | Camera points the wrong way | Drag and set a keyframe, or follow a group |
 | No sound in the preview | Check the computer's default audio output |
+
+## Beginning of the film
+
+**Opening** in the side panel sets how the film begins: planet flight, fade in or none. It stays
+with the film, however often you remove or trim the beginning. The first clip therefore has no
+transition of its own. If hardly anything happens at first, Orbicut offers after the analysis to
+begin the film later; you can bring the part back by ticking its clips.
+
+## Faces instead of backs
+
+**Prefer groups from the front** makes the analysis find out which way people walk past the camera
+and choose arriving groups more often. It takes effect with a new analysis. Switch it off if the
+camera moved to another place during the recording, or if people walk in all directions.
+
+## Which format?
+
+MP4 with H.264 plays on every device. H.265 and AV1 make smaller files but need newer devices, and
+encoding takes longer. MKV is meant for media players and archives. An encoding that the installed
+FFmpeg lacks cannot be chosen.
 
 4K export takes much longer than 1080p. A 75-degree view covers only part of the panorama, so
 4K mainly enlarges unless the source is very large.

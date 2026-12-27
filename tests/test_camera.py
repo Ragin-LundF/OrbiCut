@@ -65,3 +65,24 @@ def test_transition_of_a_short_clip_ends_within_it(frame):
     short = Clip(8, 9, "x", [Keyframe(8, 150)], transition="planet")
     shown = render(frame, RULES, short, clip(0, 20), 8.5, *SIZE)
     assert np.array_equal(shown, perspective(frame, 150, 80, *SIZE, -10))
+
+
+def test_opening_runs_over_a_short_first_clip_and_replaces_other_effects(frame):
+    rules = Rules(fov=80, pitch=-10, opening="planet")
+    first, second = Clip(8, 9, "x", [Keyframe(8, 20)]), clip(9, 150, transition="fade")
+    start = render(frame, rules, first, None, 8, *SIZE, film_time=0)
+    assert np.array_equal(start, render(frame, rules, clip(8, 20, view="planet"), None, 8, *SIZE))
+    plain = clip(9, 150)
+    still_flying = render(frame, rules, second, first, 9.5, *SIZE, film_time=1.5)
+    assert (
+        np.abs(still_flying.astype(int) - render(frame, rules, plain, None, 9.5, *SIZE)).max() > 5
+    )
+    landed = render(frame, rules, plain, first, 11, *SIZE, film_time=2.5)
+    assert np.array_equal(landed, render(frame, rules, plain, None, 11, *SIZE))
+    dark = Rules(fov=80, pitch=-10, opening="fade")
+    assert not render(frame, dark, first, None, 8, *SIZE, film_time=0).any()
+    off = Rules(fov=80, pitch=-10, opening="cut")
+    assert np.array_equal(
+        render(frame, off, plain, None, 9, *SIZE, film_time=0),
+        render(frame, off, plain, None, 9, *SIZE),
+    )
