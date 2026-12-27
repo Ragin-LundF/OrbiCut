@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from orbicut.gui.export_dialog import ExportDialog
 from orbicut.gui.jobs import EXPECTED_ERRORS
 from orbicut.gui.start_page import VIDEO_SUFFIXES
-from orbicut.gui.widgets import clock
 from orbicut.i18n import tr
 from orbicut.media.export import export
 from orbicut.media.source import check_source, probe
@@ -151,21 +150,23 @@ class ProjectFiles(QObject):
         window = self.window
         if not window.project:
             return
-        length = clock(film_duration(window.project.clips))
+        length = film_duration(window.project.clips)
         name = f"{Path(window.project.source).stem}-{tr('film')}"
         film = [clip for clip in window.project.clips if clip.enabled]
         unchecked = sum(map(needs_check, film))
-        dialog = ExportDialog(window, name, length, window.settings, bool(film), unchecked)
+        dialog = ExportDialog(
+            window, name, length, window.settings, bool(film), unchecked, window.project.fps
+        )
         if dialog.exec() != ExportDialog.DialogCode.Accepted:
             return
-        path, ((width, height), codec, quality) = dialog.target(), dialog.options()
+        path, ((width, height), codec, bitrate) = dialog.target(), dialog.options()
         try:
             project = copy.deepcopy(window.project)
             project.rules = window.rules()
             window.jobs.run(
                 tr("Export"),
                 lambda progress, cancel: export(
-                    project, path, width, height, progress, cancel, codec, quality
+                    project, path, width, height, progress, cancel, codec, bitrate=bitrate
                 ),
                 lambda _: window.header.strip.show_done(
                     tr("Export finished: {path}", path=path.name), path

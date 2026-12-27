@@ -12,7 +12,7 @@ from orbicut.analysis.people import PeopleDetector
 from orbicut.analysis.planner import plan
 from orbicut.demo import create_demo
 from orbicut.media import export as export_module
-from orbicut.media.export import CODECS, available_codecs, export
+from orbicut.media.export import CODECS, QUALITIES, available_codecs, export, usual_bitrate
 from orbicut.media.source import probe
 from orbicut.project.model import Clip, Keyframe, Project, Rules
 
@@ -213,11 +213,35 @@ def test_every_encoding_joins_clips_without_losing_frames(tmp_path, codec, endin
     assert np.ptp(steps, axis=1).max() < 4 and np.diff(steps.mean(axis=1)).min() > 25
 
 
+@pytest.mark.parametrize("codec", CODECS)
+def test_export_keeps_to_the_chosen_bitrate(tmp_path, codec):
+    if codec not in available_codecs():
+        pytest.skip("not in this FFmpeg")
+    source, target = tmp_path / "noise.mp4", tmp_path / "cut.mp4"
+    args = ["-f", "lavfi", "-i", "testsrc2=s=512x256:r=24:d=8,noise=alls=40:allf=t"]
+    subprocess.run(["ffmpeg", "-v", "error", *args, str(source)], check=True)
+    project = Project(str(source), 8, 24, Rules(opening="cut"), [Clip(0, 8, "")])
+    # One pass needs a few seconds to settle; AV1 is 30 % off in a clip of 4 seconds.
+    export(project, target, 640, 360, codec=codec, bitrate=1.5)
+    assert target.stat().st_size * 8 / 8 / 1e6 == pytest.approx(1.5, rel=0.25)
+
+
+def test_every_offered_quality_has_a_bitrate():
+    for codec in CODECS:
+        for size in ("1080p", "4k"):
+            rates = [usual_bitrate(size, codec, quality, 24) for quality in QUALITIES]
+            assert rates == sorted(set(rates))
+    assert usual_bitrate("4k", "h264", "high", 60) == 1.5 * usual_bitrate("4k", "h264", "high", 30)
+
+
 def test_export_refuses_unknown_formats_and_missing_encoders(tmp_path, monkeypatch):
     project = Project("missing.mp4", 1, 12, Rules(), [Clip(0, 1, "a")])
     for name, options in (("a.avi", {}), ("a.mkv", {"codec": "x"}), ("a.mkv", {"quality": "x"})):
         with pytest.raises(ValueError, match="MP4 or MKV"):
             export(project, tmp_path / name, **options)
+    for bitrate in (0, -1, float("nan"), 1001):
+        with pytest.raises(ValueError, match="bitrate"):
+            export(project, tmp_path / "a.mkv", bitrate=bitrate)
     monkeypatch.setattr(export_module, "available_codecs", lambda: {"h264"})
     with pytest.raises(RuntimeError, match="cannot encode AV1"):
         export(project, tmp_path / "a.mkv", codec="av1")

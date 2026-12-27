@@ -1,6 +1,6 @@
 import cv2
 import pytest
-from helpers import wait_until
+from helpers import wait_until, wheel
 from PySide6.QtCore import QRect, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
@@ -68,7 +68,7 @@ def test_export_dialog_explains_problems_and_remembers_choices(window, tmp_path,
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(export_dialog, "available_codecs", lambda: {"h264", "h265"})
     monkeypatch.setattr(export_dialog.shutil, "which", lambda name: name)
-    dialog = ExportDialog(window, "film", "00:01.00", settings)
+    dialog = ExportDialog(window, "film", 1, settings)
     dialog.folder.setText(str(tmp_path))
     assert dialog.start.isEnabled() and dialog.start.isDefault()
     assert "film.mp4" in dialog.note.text()
@@ -85,15 +85,39 @@ def test_export_dialog_explains_problems_and_remembers_choices(window, tmp_path,
     dialog.folder.setText(str(tmp_path))
     choose(dialog, format=".mkv", codec="h265", resolution="4k")
     dialog.start.click()
-    again = ExportDialog(window, "film", "00:01.00", settings)
+    again = ExportDialog(window, "film", 1, settings)
     assert again.target() == tmp_path / "film.mkv"
-    assert again.options() == ((3840, 2160), "h265", "standard")
+    assert again.options() == ((3840, 2160), "h265", 14)
     settings.setValue("export/codec", "av1")  # chosen before with another FFmpeg
-    assert ExportDialog(window, "film", "", settings).codec.chosen() == "h264"
+    assert ExportDialog(window, "film", 1, settings).codec.chosen() == "h264"
+
+
+def test_the_quality_suggests_a_bitrate_that_can_be_changed(window, tmp_path):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    dialog = ExportDialog(window, "film", 3600, settings)
+    dialog.folder.setText(str(tmp_path))
+    assert dialog.bitrate.value() == 12 and "5.5 GB" in dialog.note.text().replace(",", ".")
+    choose(dialog, quality="high")
+    assert dialog.bitrate.value() == 18
+    choose(dialog, codec="h265", resolution="4k")
+    assert dialog.bitrate.value() == 24
+    wheel(dialog.bitrate, 10, 120)  # scrolling past it
+    assert dialog.bitrate.value() == 24
+    dialog.bitrate.setValue(30)
+    assert dialog.disclosure.summary.text() == "MP4 · H.265 · 4K · 30 Mbit/s"
+    assert "13.6 GB" in dialog.note.text().replace(",", ".")
+    dialog.start.click()
+    again = ExportDialog(window, "film", 60, settings, fps=60)
+    assert again.options() == ((3840, 2160), "h265", 30)  # the own choice stays
+    choose(again, quality="high")  # it was chosen all the time; back to its bitrate
+    assert again.bitrate.value() == 36
+    again.folder.setText(str(tmp_path))
+    again.start.click()
+    assert ExportDialog(window, "film", 60, settings).bitrate.value() == 24
 
 
 def test_export_options_open_and_change_with_the_keyboard(window, tmp_path):
-    dialog = ExportDialog(window, "film", "")
+    dialog = ExportDialog(window, "film", 1)
     dialog.folder.setText(str(tmp_path))
     dialog.show()
     dialog.activateWindow()
@@ -103,13 +127,13 @@ def test_export_options_open_and_change_with_the_keyboard(window, tmp_path):
         QTest.keyClick(QApplication.focusWidget(), key)
 
     assert not dialog.format.isVisible()
-    assert dialog.disclosure.summary.text() == "MP4 · H.264 · 1080p · Standard"
+    assert dialog.disclosure.summary.text() == "MP4 · H.264 · 1080p · Standard · 12 Mbit/s"
     press(Qt.Key.Key_Tab)
     press(Qt.Key.Key_Space)
     assert dialog.format.isVisible()
     press(Qt.Key.Key_Tab)
     press(Qt.Key.Key_Right)
-    assert dialog.disclosure.summary.text() == "MKV · H.264 · 1080p · Standard"
+    assert dialog.disclosure.summary.text() == "MKV · H.264 · 1080p · Standard · 12 Mbit/s"
     assert dialog.ending.text() == ".mkv" and "film.mkv" in dialog.note.text()
     press(Qt.Key.Key_Return)
     assert dialog.result() == dialog.DialogCode.Accepted
@@ -124,7 +148,7 @@ def test_export_buttons_stay_visible_on_a_low_screen(window, monkeypatch):
             return QRect(0, 0, 1280, 600)
 
     monkeypatch.setattr(ExportDialog, "screen", lambda dialog: LowScreen())
-    dialog = ExportDialog(window, "a_very_long_name_" * 10, "")
+    dialog = ExportDialog(window, "a_very_long_name_" * 10, 1)
     dialog.show()
     QApplication.processEvents()
     assert dialog.scroll.widget().width() == dialog.scroll.viewport().width()
@@ -167,7 +191,7 @@ def test_export_warns_about_clips_nobody_has_checked(window, monkeypatch, tmp_pa
 
 
 def test_enter_on_cancel_does_not_start_the_export(window):
-    dialog = ExportDialog(window, "film", "0:01")
+    dialog = ExportDialog(window, "film", 1)
     dialog.show()
     dialog.activateWindow()  # Enter also has a meaning in the main window
     wait_until(lambda: QApplication.activeWindow() is dialog)

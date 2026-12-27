@@ -36,6 +36,13 @@ CODECS = {
     "av1": (["libsvtav1", "-preset", "8"], (38, 30, 22)),
 }
 QUALITIES = ("small", "standard", "high")
+# Mbit/s that look about like these qualities, up to 30 pictures per second. From samples of a
+# real parade and a part of its export, which needed half as much again.
+BITRATES = {
+    "1080p": {"h264": (6, 12, 18), "h265": (3, 6, 11), "av1": (4, 6, 10)},
+    "4k": {"h264": (20, 35, 55), "h265": (8, 14, 24), "av1": (8, 13, 20)},
+}
+SOUND_BITRATE = 0.192
 # Pictures computed at the same time; each one holds a full source frame in memory.
 PARALLEL = 4
 
@@ -48,6 +55,11 @@ def available_codecs() -> frozenset[str]:
         command, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL
     ).stdout.split()
     return frozenset(name for name, (options, _) in CODECS.items() if options[0] in listed)
+
+
+def usual_bitrate(size: str, codec: str, quality: str, fps: float) -> float:
+    """Mbit/s for the pictures; more pictures per second resemble each other more."""
+    return BITRATES[size][codec][QUALITIES.index(quality)] * (1.5 if fps > 30 else 1)
 
 
 def _frame_at(time: float, fps: float) -> int:
@@ -99,10 +111,12 @@ def export(
     cancel: Event | None = None,
     codec: str = "h264",
     quality: str = "standard",
+    bitrate: float | None = None,
 ) -> None:
     """Report 0-98 while rendering, 99 while finalizing and 100 only once published.
 
-    The ending of ``destination`` chooses between MP4 and MKV.
+    The ending of ``destination`` chooses between MP4 and MKV. Every clip gets ``bitrate`` in
+    Mbit/s on average; without it ``quality`` is held and the bitrate follows the pictures.
     """
     cancel = cancel or Event()
     project.validate()
@@ -110,6 +124,8 @@ def export(
     container = target.suffix.lower()
     if container not in FORMATS or codec not in CODECS or quality not in QUALITIES:
         raise ValueError(tr("The export must be an MP4 or MKV file with a known encoding"))
+    if bitrate is not None and not 0 < bitrate <= 1000:
+        raise ValueError(tr("The bitrate must be between 0 and 1000 Mbit/s"))
     if target == Path(project.source).resolve():
         raise ValueError(tr("The source video must not be overwritten"))
     if target.exists():
@@ -129,6 +145,8 @@ def export(
     if codec not in available_codecs():
         raise RuntimeError(tr("The installed FFmpeg cannot encode {codec}", codec=codec.upper()))
     options, levels = CODECS[codec]
+    constant = ["-crf", str(levels[QUALITIES.index(quality)])]
+    rate = ["-b:v", f"{round(bitrate * 1000)}k"] if bitrate else constant
     # Apple players accept H.265 in MP4 only under this name.
     tag = ["-tag:v", "hvc1"] if codec == "h265" and container == ".mp4" else []
     if width <= 0 or height <= 0 or width % 2 or height % 2:
@@ -163,8 +181,7 @@ def export(
                     "pipe:0",
                     "-c:v",
                     *options,
-                    "-crf",
-                    str(levels[QUALITIES.index(quality)]),
+                    *rate,
                     "-pix_fmt",
                     "yuv420p",
                     str(folder / f"{number}{container}"),
@@ -227,7 +244,8 @@ def export(
             sound = has_sound(project.source)
             if sound:
                 args += ["-f", "s16le", "-ar", str(SOUND_RATE), "-ac", "2", "-i", "pipe:0"]
-                args += ["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac", "-b:a", "192k"]
+                args += ["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac"]
+                args += ["-b:a", f"{round(SOUND_BITRATE * 1000)}k"]
             args += ["-c:v", "copy", *tag]
             args += ["-movflags", "+faststart"] if container == ".mp4" else []
             args.append(str(result))

@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout, QWidget
 
 from orbicut.gui.controls import ValueSlider, muted
@@ -79,13 +78,6 @@ class AnalysisDialog(OptionsDialog):
         hint.setContentsMargins(24, 0, 0, 8)  # below the text of the box
         self.body.addWidget(hint)
         return box
-
-    def eventFilter(self, field, event):
-        """The wheel scrolls the settings; it must not change one on the way."""
-        if event.type() == QEvent.Type.Wheel:
-            event.ignore()
-            return True
-        return super().eventFilter(field, event)
 
     def rules(self):
         return replace(

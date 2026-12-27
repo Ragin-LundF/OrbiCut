@@ -33,6 +33,9 @@
   beside it. Changing overviews, up to almost a tiny planet, show them together with the camera
   people; close-ups are rare. Off by default.
 - Overview as a third view beside Normal and Tiny planet.
+- Bitrate in the export dialog: the quality suggests it, you can change it, and the expected file
+  size is shown. The app exports with this average bitrate; the command line still uses a constant
+  quality.
 - Fewer and wider close-ups: long shots mostly cut to a wider picture instead. The analysis dialog
   has a limit, **Max. zoom** (1.4 at first, 1 for no close-ups); before it was always 1.6.
 - Leave out empty scenes: the analysis removes stretches of 12 seconds or more in which the street
@@ -92,6 +95,8 @@
 
 ### Fixed
 
+- The analysis dialog opened too low and hid its fine tuning; both dialogs now write numbers in the
+  chosen language.
 - The preview no longer skips the first pictures when the sound output is slow to open.
 - The X key works for the end of a removed part as well; it was lost after the first press.
 - Sound gaps at every clip boundary and growing sound/picture offset in exports.

@@ -89,7 +89,9 @@ class OptionsDialog(QDialog):
     def __init__(self, window, title, heading, width):
         super().__init__(window)
         self.setWindowTitle(title)
+        self.setLocale(window.locale())  # windows do not inherit it
         self.setMinimumWidth(width)
+        self.resize(width, 1)  # without any size Qt would replace that of fit() when it appears
         self.setStyleSheet(SHEET)
         content = QWidget()
         content.setObjectName("body")
@@ -158,6 +160,13 @@ class OptionsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         self.layout().addWidget(line())
         self.layout().addWidget(buttons)
+
+    def eventFilter(self, field, event):
+        """For numbers: the wheel scrolls the settings; it must not change one on the way."""
+        if event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
+        return super().eventFilter(field, event)
 
     def event(self, event):
         # Fonts and styles are final only now.

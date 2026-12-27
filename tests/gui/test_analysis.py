@@ -4,6 +4,7 @@ import pytest
 from helpers import ranges, three_clips, wait_until, wheel
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from orbicut.gui.analysis_dialog import AnalysisDialog
 from orbicut.media.panoramas import PanoramaCache
@@ -153,6 +154,17 @@ def test_analysis_dialog_explains_impossible_lengths(window):
     wheel(dialog.fields["min_clip_seconds"], 10, 120)  # scrolling past a field
     wheel(dialog.zoom.slider, 10, 120)
     assert dialog.rules() == rules
+
+
+def test_analysis_dialog_opens_high_enough_and_in_the_chosen_language(window):
+    for language, zoom in (("de", "1,40 ×"), ("en", "1.40 ×")):
+        window.change_language(language)
+        dialog = AnalysisDialog(window, Rules())
+        dialog.show()
+        QApplication.processEvents()
+        assert dialog.scroll.verticalScrollBar().maximum() == 0
+        assert dialog.zoom.text() == zoom
+        dialog.close()
 
 
 def test_analysis_passes_its_suggestion_on(window, monkeypatch):

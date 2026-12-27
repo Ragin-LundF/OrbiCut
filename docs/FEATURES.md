@@ -49,7 +49,8 @@ What Orbicut can do today, and where it stops.
 
 - Flat 16:9 MP4 or MKV with H.264, H.265 or AV1 video (as far as the installed FFmpeg can encode
   them) and AAC stereo sound from the first audio track, at the source frame rate.
-- Three quality levels: small file, standard, high.
+- Three quality levels: small file, standard, high. Each suggests a bitrate, which can be changed;
+  the dialog shows the expected file size.
 - 720p, 1080p or 4K; 720p only on the command line.
 - Sound is one continuous, sample-exact stream.
 - Progress and cancellation; an existing file is never overwritten and nothing partial is left

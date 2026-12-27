@@ -8,6 +8,8 @@ roughly stationary camera.
 Everything runs on your computer: no cloud, no upload, no telemetry. The source video is never
 modified.
 
+![Orbicut with the clip list at the left, the picture, and the timeline below](docs/images/editor.webp)
+
 ## Highlights
 
 - Automatic edit: movement analysis, smooth pans, cuts, close-ups, transitions, tiny planets.
@@ -16,6 +18,25 @@ modified.
 - MP4 and MKV export (H.264, H.265, AV1) in 720p, 1080p or 4K; cancellable, with progress.
 - English user interface, switchable to German.
 - GUI and command line.
+
+## Screenshots
+
+Every clip has its own direction, zoom, view and transition. **Overview** shows far more than a
+normal lens:
+
+![An overview with the settings of the clip at the right](docs/images/overview.webp)
+
+A **tiny planet** shows the whole street at once:
+
+![A tiny planet in the editor](docs/images/planet.webp)
+
+You choose what the analysis looks for, and how the film is exported:
+
+| Analysis | Export |
+|---|---|
+| <img src="docs/images/analysis.webp" width="400" alt="Options of the analysis"> | <img src="docs/images/export.webp" width="400" alt="Format, encoding, resolution, quality and bitrate of the export"> |
+
+The street and its people are drawn; no real footage is shown.
 
 ## Requirements
 

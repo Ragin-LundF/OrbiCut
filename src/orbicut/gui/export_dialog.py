@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (
+    QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -17,8 +18,16 @@ from PySide6.QtWidgets import (
 
 from orbicut.gui.controls import ButtonRow, muted
 from orbicut.gui.dialog_parts import OptionsDialog
+from orbicut.gui.widgets import clock
 from orbicut.i18n import tr
-from orbicut.media.export import CODECS, FORMATS, SIZES, available_codecs
+from orbicut.media.export import (
+    CODECS,
+    FORMATS,
+    SIZES,
+    SOUND_BITRATE,
+    available_codecs,
+    usual_bitrate,
+)
 
 
 def free_path(path: Path) -> Path:
@@ -50,11 +59,11 @@ def short(text: str) -> str:
 
 
 class ExportDialog(OptionsDialog):
-    def __init__(self, window, name, length, settings=None, active=True, unchecked=0):
-        """``active``: any clip is in the film; ``unchecked``: clips still to be looked at."""
+    def __init__(self, window, name, length, settings=None, active=True, unchecked=0, fps=24):
+        """``length``: seconds of film; ``active``: any clip is in the film; ``unchecked``: clips still to be looked at."""
         super().__init__(window, tr("Export"), tr("Export film"), 520)
         self.settings = settings  # keeps the last choices; without it nothing is stored
-        self.length = length
+        self.length, self.fps = length, fps
         self.active = active
         movies = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
         folder = self.stored("folder", movies)
@@ -80,8 +89,12 @@ class ExportDialog(OptionsDialog):
         self.add_buttons(tr("Export"))
         for field in (self.folder, self.name):
             field.textChanged.connect(self.check)
-        for row in (self.format, self.codec, self.resolution, self.quality):
-            row.changed.connect(self.check)
+        self.format.changed.connect(self.check)
+        for row in (self.codec, self.resolution, self.quality):
+            row.changed.connect(self.suggest_bitrate)
+        for button in self.quality.buttons.values():
+            button.clicked.connect(self.suggest_bitrate)  # also back to the chosen one
+        self.bitrate.valueChanged.connect(self.check)
         self.check()
         self.name.setFocus()
         self.name.selectAll()
@@ -106,6 +119,17 @@ class ExportDialog(OptionsDialog):
         rows.addWidget(self.codec_hint)
         self.resolution = self.choice(rows, "resolution", tr("Resolution"), SIZE_TEXTS)
         self.quality = self.choice(rows, "quality", tr("Quality"), QUALITY_TEXTS)
+        heading = muted(tr("Bitrate"))
+        heading.setContentsMargins(0, 8, 0, 0)
+        rows.addWidget(heading)
+        self.bitrate = QDoubleSpinBox()
+        self.bitrate.setRange(0.5, 200)
+        self.bitrate.setDecimals(1)
+        self.bitrate.setSuffix(" Mbit/s")
+        self.bitrate.setAccessibleName(tr("Bitrate"))
+        self.bitrate.installEventFilter(self)
+        rows.addWidget(self.bitrate)
+        rows.addWidget(muted(tr("Set by the quality; more looks better and needs more space")))
         # Without FFmpeg the export itself explains what is missing.
         gone = CODECS.keys() - available_codecs() if shutil.which("ffmpeg") else ()
         self.missing = [key for key in CODEC_TEXTS if key in gone]
@@ -113,7 +137,28 @@ class ExportDialog(OptionsDialog):
             self.codec.buttons[key].setEnabled(False)
         if self.codec.chosen() in self.missing:
             self.codec.choose("h264")
+        own = self.settings.value("export/bitrate", 0.0, float) if self.settings else 0
+        self.bitrate.setValue(own or self.usual())
         self.disclosure = self.add_disclosure(content)
+
+    def usual(self):
+        chosen = (row.chosen() for row in (self.resolution, self.codec, self.quality))
+        return usual_bitrate(*chosen, self.fps)
+
+    def suggest_bitrate(self):
+        self.bitrate.setValue(self.usual())
+        self.check()
+
+    def number(self, value):
+        """Without needless zeros."""
+        return self.locale().toString(float(value), "g", 4)
+
+    def size(self):
+        """Of the finished file."""
+        megabytes = (self.bitrate.value() + SOUND_BITRATE) * self.length / 8
+        if megabytes < 1000:
+            return f"{max(1, round(megabytes))} MB"
+        return f"{self.number(round(megabytes / 1000, 1))} GB"
 
     def stored(self, name, default):
         return self.settings.value(f"export/{name}", default) if self.settings else default
@@ -152,16 +197,15 @@ class ExportDialog(OptionsDialog):
             names = ", ".join(short(CODEC_TEXTS[key]) for key in self.missing)
             hint += f"\n{names} · {tr('not in the installed FFmpeg')}"
         self.codec_hint.setText(hint)
-        self.disclosure.describe(
-            " · ".join(
-                (
-                    short(FORMAT_TEXTS[ending]),
-                    short(CODEC_TEXTS[codec]),
-                    SIZE_NAMES[self.resolution.chosen()],
-                    tr(QUALITY_TEXTS[self.quality.chosen()]),
-                )
-            )
-        )
+        parts = [
+            short(FORMAT_TEXTS[ending]),
+            short(CODEC_TEXTS[codec]),
+            SIZE_NAMES[self.resolution.chosen()],
+        ]
+        if self.bitrate.value() == self.usual():
+            parts.append(tr(QUALITY_TEXTS[self.quality.chosen()]))
+        parts.append(f"{self.number(self.bitrate.value())} Mbit/s")
+        self.disclosure.describe(" · ".join(parts))
         folder, name = Path(self.folder.text()).expanduser(), self.name.text().strip()
         problem = saved = None
         if not self.active:
@@ -174,8 +218,9 @@ class ExportDialog(OptionsDialog):
             problem = tr("Please enter a file name without special characters")
         else:
             saved = tr(
-                "Film of {length} · will be saved as {name}",
-                length=self.length,
+                "Film of {length} · about {size} · will be saved as {name}",
+                length=clock(self.length),
+                size=self.size(),
                 name=self.target().name,
             )
         self.explain(problem, saved)
@@ -184,7 +229,7 @@ class ExportDialog(OptionsDialog):
         return (
             SIZES[self.resolution.chosen()],
             self.codec.chosen(),
-            self.quality.chosen(),
+            self.bitrate.value(),
         )
 
     def accept(self):
@@ -195,4 +240,7 @@ class ExportDialog(OptionsDialog):
             self.settings.setValue("export/folder", self.folder.text())
             for name in ("format", "codec", "resolution", "quality"):
                 self.settings.setValue(f"export/{name}", getattr(self, name).chosen())
+            # Only an own choice; otherwise the next film gets what suits it.
+            own = self.bitrate.value() != self.usual()
+            self.settings.setValue("export/bitrate", self.bitrate.value() if own else 0.0)
         super().accept()

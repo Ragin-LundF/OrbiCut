@@ -20,8 +20,8 @@ video or project file on the page.
 3. A card on the picture shows the result and leads to the clips that need a look.
 4. Go through the clips in the list at the left: **Keep & next (Enter)** or **Remove (E)**.
 5. **Save** the project (suggested suffix `.orbicut.json`). A dot marks unsaved changes.
-6. **Export**: choose folder and name; **Change** opens format (MP4, MKV), encoding, resolution and
-   quality. Enter starts with the last choices.
+6. **Export**: choose folder and name; **Change** opens format (MP4, MKV), encoding, resolution,
+   quality and bitrate. Enter starts with the last choices.
 
 **All clips** at the bottom right holds field of view, tilt and the opening of the film; changes
 show at once. To change clip lengths, pan speed or other rules, choose **Analyze again**. Rules are
@@ -188,6 +188,10 @@ still.
 MP4 with H.264 plays on every device. H.265 and AV1 make smaller files but need newer devices, and
 encoding takes longer. MKV is meant for media players and archives. An encoding that the installed
 FFmpeg lacks cannot be chosen.
+
+**Quality** fills in a **Bitrate** that suits encoding, resolution and frame rate; you can change it.
+Choosing a quality again returns to its value. The file size shown follows from it and from the
+length of the film. The exact size can differ a little.
 
 4K export takes much longer than 1080p. A 75-degree view covers only part of the panorama, so
 4K mainly enlarges unless the source is very large.
