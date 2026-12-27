@@ -22,7 +22,7 @@ from orbicut.gui.theme import SURFACE
 from orbicut.i18n import tr
 from orbicut.project.model import LEAST_ZOOM, MOST_ZOOM, Rules, angle_delta
 
-VIEW_TEXTS = {"normal": "Normal", "planet": "Tiny planet"}
+VIEW_TEXTS = {"normal": "Normal", "wide": "Overview", "planet": "Tiny planet"}
 TRANSITION_TEXTS = {
     "cut": "Cut",
     "fade": "Crossfade",

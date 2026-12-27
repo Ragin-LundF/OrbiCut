@@ -1,8 +1,9 @@
 """Shot planner: turns measured movement into clips and camera moves."""
 
 import math
+import random
 from collections.abc import Sequence
-from itertools import cycle
+from itertools import cycle, pairwise
 
 import numpy as np
 
@@ -131,8 +132,12 @@ def empty_parts(motion: Motion, rules: Rules) -> list[tuple[float, float]]:
     return [(a + ROOM_BEFORE, b - ROOM_AFTER) for a, b in parts if b - a >= SHORTEST_EMPTY]
 
 
-# Who bends down to the camera people is below the usual view.
-VISIT_PITCH = -40
+# View, tilt and zoom for a visit. The camera people stand nearly below the camera, so only the
+# overviews show whom somebody visits; the last one is almost a tiny planet.
+FRAMINGS = (("normal", -40, 1.0), ("wide", -55, 1.4), ("wide", -65, 1.0), ("wide", -75, 0.7))
+# How often each is chosen, and when people fill much of the space around the camera.
+USUALLY, CROWDED = (2, 4, 4, 1), (0, 3, 4, 2)
+CROWD = 45  # degrees
 
 
 def _with_room(
@@ -165,8 +170,13 @@ def _visit_clips(
     times: np.ndarray,
     heading: np.ndarray,
     interval: float,
-) -> list[Clip]:
-    """A view down to the visitor that follows calmly; the visit may have got more room."""
+    before: tuple | None,
+) -> tuple[list[Clip], tuple]:
+    """Views of the visitor and mostly also of the camera people, and the last framing.
+
+    The framing varies by chance, but equally in every analysis of the same film. ``before`` is
+    the one of the previous visit. The visit may have got more room than was ``seen``."""
+    chance = random.Random(round(visit.start))
     length = visit.end - visit.start
     way = [visit.directions[0]]
     for direction in visit.directions[1:]:
@@ -176,14 +186,20 @@ def _visit_clips(
     # Equal parts, or a tiny rest would remain of a visit just over the longest clip.
     count = max(1, math.ceil(length / rules.max_clip_seconds - 1e-6))
     edges = np.linspace(visit.start, visit.end, count + 1).tolist()
-    for start, end in zip(edges, edges[1:], strict=False):
+    for start, end in pairwise(edges):
+        often = CROWDED if visit.around >= CROWD else USUALLY
+        often = [0 if framing == before else n for n, framing in zip(often, FRAMINGS, strict=True)]
+        before = chance.choices(FRAMINGS, often)[0]
+        view, pitch, zoom = before
         at = np.linspace(start, end, max(1, math.ceil((end - start) / interval)) + 1)
         yaws = np.interp(at, seen + np.arange(len(way)) * interval, way)
+        if view == "wide":
+            yaws[:] = (yaws.min() + yaws.max()) / 2  # everybody is in view, so it stands still
         yaws = yaws + np.interp(at, times, heading)
-        pitch = float(min(rules.pitch, VISIT_PITCH))
+        pitch = float(min(rules.pitch, pitch))
         keys = [Keyframe(float(t), float(y), pitch) for t, y in zip(at, yaws, strict=True)]
-        clips.append(Clip(start, end, VISITOR, keys))
-    return clips
+        clips.append(Clip(start, end, VISITOR, keys, zoom=zoom, view=view))
+    return clips, before
 
 
 def plan(
@@ -216,6 +232,7 @@ def plan(
     turn_transitions = cycle(("whip", "cut", "fade", "cut"))
     clips, direction, zoom = [], 0.0, 1.0
     shot_start = planet_time = 0.0
+    framing = None  # of the last visit
     empty = [(a, b) for a, b in empty if not any(v.start < b and v.end > a for v in visits)]
     visits = {(v.start, v.end): (v, seen) for v, seen in _with_room(visits, empty, duration, rules)}
     pieces, begin = [], 0.0
@@ -224,7 +241,9 @@ def plan(
         begin = last
     for start, end in pieces + segments(duration, rules, begin):
         if visit := visits.get((start, end)):
-            shown = _visit_clips(*visit, rules, sample_times, heading, motion.interval)
+            shown, framing = _visit_clips(
+                *visit, rules, sample_times, heading, motion.interval, framing
+            )
             if clips and clips[-1].view == "planet":
                 shown[0].transition = "planet"
             direction = direction if clips else visit[0].directions[-1]

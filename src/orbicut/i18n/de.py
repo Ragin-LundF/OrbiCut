@@ -149,6 +149,7 @@ TEXTS = {
     "The selected clip cannot reach this position": "Der gewählte Clip kann nicht bis zu dieser Stelle reichen",
     "Clip trimmed: {start} to {end}": "Clip angepasst: {start} bis {end}",
     "Normal": "Normal",
+    "Overview": "Überblick",
     "Tiny planet": "Tiny Planet",
     "Cut": "Schnitt",
     "Crossfade": "Überblendung",

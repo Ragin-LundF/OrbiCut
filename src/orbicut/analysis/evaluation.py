@@ -163,7 +163,7 @@ def evaluate_camera(annotation: Annotation, project: Project, step: float = 0.1)
     for time in annotation.times(step):
         clip = next((c for c in project.clips if c.enabled and c.start <= time < c.end), None)
         truth = annotation.present(time)
-        # A planet shows every direction at once and would only flatter the result.
+        # Planets and overviews show nearly every direction and would only flatter the result.
         if clip and truth and clip.view == "normal":
             relevant += 1
             yaw = clip.yaw_at(time)

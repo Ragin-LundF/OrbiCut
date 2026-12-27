@@ -8,7 +8,7 @@ from orbicut.i18n import tr
 SCHEMA_VERSION = 2
 
 
-VIEWS = ("normal", "planet")
+VIEWS = ("normal", "wide", "planet")
 
 
 TRANSITIONS = ("cut", "fade", "whip", "planet")

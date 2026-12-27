@@ -30,7 +30,7 @@ The diagram shows the main dependencies.
 | `project/editing.py` | Split, insert, move an edge, add keyframe; film times, jumps and chapters |
 | `project/storage.py` | Save and load JSON, migrations |
 | `camera/projection.py` | Equirectangular geometry |
-| `camera/shots.py` | Virtual camera, transitions, tiny planet, render |
+| `camera/shots.py` | Virtual camera, transitions, overview, tiny planet, render |
 | `media/ffmpeg.py` | Cancellable subprocess |
 | `media/source.py` | Probe and source checks |
 | `media/streaming.py` | Picture and sound decoding for the preview |

@@ -169,8 +169,10 @@ film of at least two minutes.
 ## People who come up to the camera
 
 **Show people who come up to the camera** makes the analysis look for performers who stop within
-about two metres for several seconds. These clips look further down and are called **Close to the
-camera**. The directions in which your own group stands most of the time are left out. It is off at
+about two metres for several seconds. These clips are called **Close to the camera**. Most are
+overviews that show the visitor together with your own group, some close, some almost like a tiny
+planet; now and then one is a close-up. Change it under **View** and with the zoom: **Overview**
+with a smaller zoom shows more, **Normal** brings the visitor near. The directions in which your own group stands most of the time are left out. It is off at
 first; switch it on when you start an analysis. Some of these clips will show somebody who only
 passes closely: go through them and turn the camera where you like. This needs a camera that stands
 still.

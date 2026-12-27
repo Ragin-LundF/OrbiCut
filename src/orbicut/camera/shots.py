@@ -12,6 +12,7 @@ from orbicut.project.model import Clip, Rules, angle_delta
 # Seconds a transition takes at the start of a clip, at most half of that clip.
 TRANSITION_SECONDS = {"cut": 0.0, "fade": 0.8, "whip": 0.6, "planet": 2.5}
 PLANET_SCALE = 4.2
+WIDE_SCALE = 2.1  # an overview at zoom 1, bent like a planet but not looking straight down
 PLANET_SPIN = 6.0  # degrees per second
 
 
@@ -29,6 +30,8 @@ def shot(clip: Clip, rules: Rules, time: float) -> Camera:
         return Camera(yaw + PLANET_SPIN * (time - clip.start), -90, PLANET_SCALE, 1)
     pitch = clip.pitch_at(time)
     pitch = rules.pitch if pitch is None else pitch
+    if clip.view == "wide":
+        return Camera(yaw, pitch, WIDE_SCALE / clip.zoom, 1)
     return Camera(yaw, pitch, math.tan(math.radians(rules.fov / 2)) / clip.zoom)
 
 

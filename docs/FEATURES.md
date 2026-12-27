@@ -23,8 +23,10 @@ What Orbicut can do today, and where it stops.
 - Offers to leave out a quiet beginning.
 - Leaves out empty scenes of 12 seconds or more, in which the street is free and hardly anything
   moves. The app says how many; they stay in the list as removed clips. Can be switched off.
-- As an option, looks down at people who stop right beside the camera, for example to greet the
-  camera people. Off by default.
+- As an option, shows people who stop right beside the camera, for example to greet the camera
+  people. Mostly as an overview with both in view, up to almost a tiny planet when it is crowded,
+  and now and then close up. Off by default.
+- Overview as a view for every clip: far wider than a normal lens, with zoom, tilt and keyframes.
 - Other clips with little movement are marked for manual review.
 - Adjustable rules, for example clip length, pan speed, field of view and tilt.
 

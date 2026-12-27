@@ -23,7 +23,7 @@ Clip:
 | `keyframes` | required (may be empty) | Camera path |
 | `enabled` | true | Part of the export |
 | `zoom` | 1.0 | 0.5 to 4 |
-| `view` | `normal` | `normal` or `planet` |
+| `view` | `normal` | `normal`, `wide` (an overview, bent like a planet) or `planet` |
 | `transition` | `cut` | Into this clip: `cut`, `fade`, `whip`, `planet`; without effect in the first clip of the film |
 | `pinned` | false | A user decision that a new analysis keeps |
 | `reviewed` | false | The user has looked at the clip and kept, removed or restored it |
@@ -64,6 +64,7 @@ Very short sources or infeasible minimum/maximum combinations can produce shorte
   removed.
 - Files without `prefer_front`, `skip_empty` or `show_visitors` get the default; their clips stay as they are until
   the next analysis.
+- Versions that do not know the view `wide` reject files that use it.
 - Files without `reviewed` load with no clip reviewed. A new analysis keeps the mark only of clips
   that it keeps, the pinned ones.
 - Clip labels are stored in English and translated only for display. Known German labels of

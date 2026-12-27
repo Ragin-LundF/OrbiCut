@@ -33,11 +33,14 @@ ALIVE = 0.09
 
 
 class Visit(NamedTuple):
-    """Times in seconds; one direction per sample, fixed in the scene, in degrees."""
+    """Times in seconds; one direction per sample, fixed in the scene, in degrees.
+
+    ``around`` tells over how many degrees people hide the ground beside the camera."""
 
     start: float
     end: float
     directions: tuple[float, ...]
+    around: float = 0.0
 
 
 def near(frame: np.ndarray) -> np.ndarray:
@@ -135,7 +138,9 @@ def visits(pictures: np.ndarray, interval: float) -> list[Visit]:
             if (last - first) * interval >= SHORTEST:
                 directions = way[first - start : last - start] * 360 / BINS - 180
                 begin, stop = float(first * interval), float(last * interval)
-                found.append(Visit(begin, stop, tuple(directions.tolist())))
+                hidden = (beside[first:last, places] > 0.5).sum(axis=1)
+                around = float(np.median(hidden)) * 360 / BINS
+                found.append(Visit(begin, stop, tuple(directions.tolist()), around))
     return found
 
 

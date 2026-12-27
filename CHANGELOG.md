@@ -30,7 +30,9 @@
 - Opening effect for the film: planet flight, fade in or none. It applies to whichever clip comes
   first and may last longer than that clip.
 - Show people who come up to the camera: as an option the analysis finds performers who stop right
-  beside it and looks down at them. Off by default.
+  beside it. Changing overviews, up to almost a tiny planet, show them together with the camera
+  people; close-ups are rare. Off by default.
+- Overview as a third view beside Normal and Tiny planet.
 - Leave out empty scenes: the analysis removes stretches of 12 seconds or more in which the street
   is free and hardly anything moves. They stay in the list and can be brought back. Can be
   switched off.

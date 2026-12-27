@@ -1,8 +1,10 @@
+from itertools import pairwise
+
 import numpy as np
 import pytest
 from test_motion import moving
 
-from orbicut.analysis.planner import plan
+from orbicut.analysis.planner import CROWD, FRAMINGS, plan
 from orbicut.analysis.visitors import BINS, HEIGHT, WIDTH, Visit, near, visits
 from orbicut.project.model import VISITOR, Rules, angle_delta
 
@@ -45,6 +47,7 @@ def test_only_who_stays_close_is_a_visitor(turned):
     found = visits(ground(people), 1.0)
     assert [round(v.start / 100) for v in found] == [1, 4, 4]
     first, second, third = found
+    assert 30 <= first.around <= 50  # one person of 40 degrees
     assert abs(second.end - third.start) < 1e-6  # a cut, no pan over the empty street
     assert abs(first.start - 100) <= 2 and abs(first.end - 112) <= 2
     assert abs(angle_delta(first.directions[5], 40 + turned)) < 10
@@ -84,10 +87,28 @@ def test_a_visitor_gets_a_view_of_their_own_without_gaps_or_tiny_rests():
     assert [(c.start, c.end) for c in clips if not c.enabled] == [(30, 36)]
     shown = [c for c in clips if c.label == VISITOR]
     assert (shown[0].start, shown[-1].end) == (8, 60)
-    assert shown[0].yaw_at(8) == pytest.approx(120) and shown[0].pitch_at(8) == -40
+    assert abs(angle_delta(shown[0].yaw_at(8), 135)) <= 15
     across = [c.yaw_at(t) for c in shown if c.start >= 40 for t in np.arange(c.start, c.end, 0.5)]
     assert max(abs(angle_delta(yaw, 200)) for yaw in across) <= 11  # the short way round
-    assert np.abs(angle_delta(np.array(across[1:]), np.array(across[:-1]))).max() <= 3 + 1e-6
-    for a, b in zip(shown, shown[1:], strict=False):
-        if a.end == b.start:
-            assert abs(angle_delta(a.yaw_at(a.end), b.yaw_at(b.start))) < 1e-6
+
+
+def framings(around):
+    motion = moving([at(-60)], count=600)
+    seen = [Visit(t, t + 6.0, tuple(range(6)), around) for t in np.arange(10.0, 590, 12)]
+    rules = Rules(planet_every_seconds=0)
+    first, again = (plan(motion, 600, rules, [], seen) for _ in range(2))
+    assert first == again  # by chance, but not another film each time
+    shown = [c for c in first if c.label == VISITOR]
+    for clip in shown:
+        yaws = np.array([clip.yaw_at(t) for t in np.linspace(clip.start, clip.end, 20)])
+        fastest = 0 if clip.view == "wide" else rules.max_pan_speed
+        assert np.ptp(yaws) <= fastest * (clip.end - clip.start) + 1e-6
+    return [(c.view, c.pitch_at(c.start), c.zoom) for c in shown]
+
+
+def test_visits_are_mostly_overviews_and_change_from_one_to_the_next():
+    alone, crowded = framings(CROWD - 1), framings(CROWD)
+    assert set(alone) == set(FRAMINGS) and set(crowded) == set(FRAMINGS[1:])
+    assert all(a != b for a, b in pairwise(alone)) and all(a != b for a, b in pairwise(crowded))
+    assert alone.count(FRAMINGS[0]) < len(alone) / 3
+    assert crowded.count(FRAMINGS[-1]) > alone.count(FRAMINGS[-1])

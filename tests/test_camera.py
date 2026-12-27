@@ -86,3 +86,15 @@ def test_opening_runs_over_a_short_first_clip_and_replaces_other_effects(frame):
         render(frame, off, plain, None, 9, *SIZE, film_time=0),
         render(frame, off, plain, None, 9, *SIZE),
     )
+
+
+def test_an_overview_shows_the_ground_below_and_the_view_direction_at_once():
+    frame = np.zeros((180, 360, 3), np.uint8)
+    frame[:, :, 0] = np.arange(180)[:, None]
+    frame[:, 175:185, 1] = 255  # marks yaw 0
+    looking = Clip(0, 8, "x", [Keyframe(0, 0, -65)], view="wide")
+    column = render(frame, RULES, looking, None, 1, *SIZE)[:, SIZE[0] // 2].astype(int)
+    assert column[:, 0].min() < 100 and column[:, 0].max() > 176  # nearly the horizon, and below
+    assert column[45, 0] == pytest.approx(155, abs=2) and column[45, 1] == 255
+    looking.zoom = 2
+    assert render(frame, RULES, looking, None, 1, *SIZE)[0, SIZE[0] // 2, 0] > column[0, 0]
