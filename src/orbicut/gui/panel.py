@@ -20,7 +20,7 @@ from orbicut.gui.controls import ButtonRow, ValueSlider, muted, set_tip
 from orbicut.gui.icons import icon
 from orbicut.gui.theme import SURFACE
 from orbicut.i18n import tr
-from orbicut.project.model import Rules, angle_delta
+from orbicut.project.model import LEAST_ZOOM, MOST_ZOOM, Rules, angle_delta
 
 VIEW_TEXTS = {"normal": "Normal", "planet": "Tiny planet"}
 TRANSITION_TEXTS = {
@@ -131,7 +131,7 @@ class Panel(QFrame):
         self.yaw = self.slider(rows, "Direction", " °", -180, 180, 0)
         self.note(rows, "Drag the picture to turn the camera")
         rows.addSpacing(8)
-        self.zoom = self.slider(rows, "Zoom", " ×", 0.5, 4, 1, step=0.1, decimals=2)
+        self.zoom = self.slider(rows, "Zoom", " ×", LEAST_ZOOM, MOST_ZOOM, 1, step=0.1, decimals=2)
         self.view = self.choice(rows, "View", VIEW_TEXTS)
         self.transition = self.choice(rows, "Transition", TRANSITION_TEXTS)
         self.texts.text(self.transition.setToolTip, "How the selected clip begins")

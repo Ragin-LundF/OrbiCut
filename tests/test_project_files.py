@@ -196,14 +196,17 @@ def test_older_files_keep_how_their_film_begins(folder, transitions, enabled, op
     path = folder / "p.json"
     save_project(project, path)
     data = json.loads(path.read_text())
-    for name in ("opening", "prefer_front", "skip_empty"):
+    for name in ("opening", "prefer_front", "skip_empty", "show_visitors"):
         del data["rules"][name]
     path.write_text(json.dumps(data))
     rules = load_project(path).rules
     assert (rules.opening, rules.prefer_front, rules.skip_empty) == (opening, True, True)
+    assert rules.show_visitors is False
 
 
-@pytest.mark.parametrize("change", [{"opening": "whip"}, {"prefer_front": 1}, {"skip_empty": 0}])
+@pytest.mark.parametrize(
+    "change", [{"opening": "whip"}, {"prefer_front": 1}, {"skip_empty": 0}, {"show_visitors": 1}]
+)
 def test_invalid_opening_and_analysis_choices_are_rejected(change):
-    with pytest.raises(ValueError, match="opening|empty"):
+    with pytest.raises(ValueError, match="opening|true or false"):
         Rules(**change).validate()

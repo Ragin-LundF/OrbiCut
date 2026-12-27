@@ -8,7 +8,7 @@
   settings at the right, a filmstrip as timeline.
 - Start page with the projects used last; videos and projects can be dropped on it.
 - Playback buttons and keys for start, end, 30 seconds back and forward, previous and next clip, and
-  stop. The selected clip can be repeated; this is on at first.
+  stop. The selected clip can be repeated.
 - Review clips one by one: **Keep & next** (Enter) and **Remove** (E), filters for clips to check,
   your own and removed ones, and a mark for reviewed clips that is saved in the project. Earlier
   versions cannot open projects saved with it.
@@ -16,6 +16,7 @@
   clips that need checking.
 - Messages offer **Undo** after an edit. A dot shows unsaved changes; Cmd/Ctrl+S saves. **?** lists all
   keys.
+- Zoom with the mouse wheel or by pinching on the picture; it applies to the clip shown.
 - Turn the camera by dragging the picture and set keyframes (K); the camera moves smoothly
   between keyframes at most 30 seconds apart.
 - Follow a group (G): click it and the camera follows for about 12 seconds; the path and the
@@ -28,6 +29,8 @@
   their backs. Can be switched off; without a common walking direction nothing changes.
 - Opening effect for the film: planet flight, fade in or none. It applies to whichever clip comes
   first and may last longer than that clip.
+- Show people who come up to the camera: as an option the analysis finds performers who stop right
+  beside it and looks down at them. Off by default.
 - Leave out empty scenes: the analysis removes stretches of 12 seconds or more in which the street
   is free and hardly anything moves. They stay in the list and can be brought back. Can be
   switched off.

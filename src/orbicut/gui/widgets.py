@@ -44,6 +44,16 @@ def claim(event, *keys) -> bool:
     return wanted
 
 
+def pinched(event) -> float | None:
+    """How many times larger two fingers on a trackpad want it; None for any other event."""
+    if (
+        event.type() == QEvent.Type.NativeGesture
+        and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture
+    ):
+        return max(0.1, 1 + event.value())
+    return None
+
+
 def text_button(texts, text, action) -> QPushButton:
     button = QPushButton()
     texts.text(button.setText, text)
@@ -59,6 +69,7 @@ class Preview(QLabel):
 
     picked = Signal(float, float)
     dragged = Signal(float, float)
+    zoomed = Signal(float)  # how many times nearer
     resized = Signal()
     noted = Signal(object)  # the text that belongs to the picture shown, or None
     last = None
@@ -97,6 +108,16 @@ class Preview(QLabel):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.last = None
+
+    def wheelEvent(self, event):
+        self.zoomed.emit(1.002 ** event.angleDelta().y())
+        event.accept()
+
+    def event(self, event):
+        if zoom := pinched(event):
+            self.zoomed.emit(zoom)
+            return True
+        return super().event(event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

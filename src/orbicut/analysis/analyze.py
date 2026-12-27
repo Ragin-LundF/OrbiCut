@@ -9,6 +9,7 @@ from threading import Event
 from orbicut.analysis.motion import measure
 from orbicut.analysis.planner import empty_parts, plan, quiet_start
 from orbicut.analysis.street import ground
+from orbicut.analysis.visitors import near, visits
 from orbicut.analysis.walking import find_front
 from orbicut.i18n import tr
 from orbicut.media.ffmpeg import check_cancelled
@@ -45,6 +46,7 @@ def analyze(
         cancel,
         ground if rules.skip_empty else None,
         frames_dir,
+        near if rules.show_visitors else None,
     )
     if rules.prefer_front:
         motion.front = find_front(
@@ -59,5 +61,6 @@ def analyze(
         suggest_start(start)
     # The quiet beginning is the user's choice and must not be cut to pieces before.
     empty = [part for part in empty_parts(motion, rules) if part[0] >= (start or 0)]
+    found = visits(motion.near, motion.interval) if rules.show_visitors else []
     progress(100)
-    return Project(source, duration, fps, rules, plan(motion, duration, rules, empty))
+    return Project(source, duration, fps, rules, plan(motion, duration, rules, empty, found))

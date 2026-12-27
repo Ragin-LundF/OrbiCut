@@ -23,6 +23,8 @@ What Orbicut can do today, and where it stops.
 - Offers to leave out a quiet beginning.
 - Leaves out empty scenes of 12 seconds or more, in which the street is free and hardly anything
   moves. The app says how many; they stay in the list as removed clips. Can be switched off.
+- As an option, looks down at people who stop right beside the camera, for example to greet the
+  camera people. Off by default.
 - Other clips with little movement are marked for manual review.
 - Adjustable rules, for example clip length, pan speed, field of view and tilt.
 
@@ -34,7 +36,7 @@ What Orbicut can do today, and where it stops.
 - Preview with original sound, jumps by 30 seconds or by clip, and repeat of the selected clip. In
   full screen the controls float over the picture and hide by themselves.
 - Per clip: include or exclude, view direction, zoom, view, transition.
-- Drag the picture to aim; keyframes give smooth moves through your views.
+- Mouse wheel or pinch on the picture zooms the clip shown. Drag the picture to aim; keyframes give smooth moves through your views.
 - Click a group to have the camera follow it for about 12 seconds.
 - Trim clips by dragging their edges or to the picture shown. Nothing is lost: footage goes to
   the clip beside it or becomes a removed part.
@@ -71,6 +73,9 @@ What Orbicut can do today, and where it stops.
   assumes that everyone passes the camera the same way for the whole film. Both this and the
   searches for a quiet beginning and for empty scenes were tried on one real film only. A single
   performer who passes quickly can be taken for an empty scene.
+- Who stops beside the camera is recognized by the ground they hide, not as a person. Musicians who
+  pass very closely are taken for visitors too, and somebody who only stretches out an arm from
+  further away can be missed. Tried on one real film only.
 - Clip boundaries are time windows, not detected events.
 - No proxy files.
 - Constant frame rate is assumed; variable frame rate and long-GOP seeking are not guaranteed

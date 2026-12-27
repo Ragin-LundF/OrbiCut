@@ -79,7 +79,6 @@ class Deck(QFrame):
         window, viewer = self.editor, self.editor.viewer
         self.repeat = self.build_button("repeat", "Repeat the selected clip")
         self.repeat.setCheckable(True)
-        self.repeat.setChecked(True)
         before = [
             self.build_button("go_start", "Go to the start", viewer.jump_start, "Home", "Shift+J"),
             self.build_button("back30", "Back 30 seconds", lambda: viewer.jump_by(-30), "J"),

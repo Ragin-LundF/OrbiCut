@@ -27,6 +27,11 @@ class AnalysisDialog(OptionsDialog):
                 "they stay in the list"
             ),
         )
+        self.visitors = self.option(
+            rules.show_visitors,
+            tr("Show people who come up to the camera"),
+            tr("Looks down at performers who stop close by, for example to greet your group"),
+        )
         numbers = QWidget()
         numbers.setStyleSheet("QLabel { min-height: 36px; }")  # centred beside the fields
         form = QFormLayout(numbers)
@@ -82,6 +87,7 @@ class AnalysisDialog(OptionsDialog):
             self.before,
             prefer_front=self.front.isChecked(),
             skip_empty=self.skip_empty.isChecked(),
+            show_visitors=self.visitors.isChecked(),
             **{name: field.value() for name, field in self.fields.items()},
         )
 

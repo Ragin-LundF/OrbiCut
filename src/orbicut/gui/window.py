@@ -143,6 +143,7 @@ class Window(QMainWindow):
         preview = Preview()
         preview.picked.connect(self.camera.follow)
         preview.dragged.connect(self.camera.drag)
+        preview.zoomed.connect(self.camera.zoom)
         # Later, so that a picture is not replaced in the middle of the layout.
         preview.resized.connect(lambda: QTimer.singleShot(0, self.viewer.show_view))
         return preview

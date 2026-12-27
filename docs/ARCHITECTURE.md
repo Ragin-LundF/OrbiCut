@@ -36,7 +36,7 @@ The diagram shows the main dependencies.
 | `media/streaming.py` | Picture and sound decoding for the preview |
 | `media/panoramas.py` | Cache of small panoramas for the clip pictures |
 | `media/export.py` | Render, encode, join, sound, publish |
-| `analysis/` | `motion`, `walking` (where groups come from), `street` (how full the street is), `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
+| `analysis/` | `motion`, `walking` (where groups come from), `street` (how full the street is), `visitors` (who stays right beside the camera), `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
 | `gui/` | The desktop application, see below |
 
 The `project` package is independent of Qt, OpenCV and FFmpeg. Rules example:

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from helpers import cancellable, drag, wait_until
+from helpers import cancellable, drag, three_clips, wait_until, wheel
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
@@ -133,3 +133,36 @@ def test_choosing_a_group_can_be_left_again(window):
     assert window.preview.pixmap().toImage() == before and window.badge.text() == "Clip 1 · test"
     drag(window, -100, 0)
     assert window.camera.look
+
+
+def test_the_wheel_zooms_the_clip_in_the_picture_as_one_undo_step(window):
+    three_clips(window)
+    clips = window.project.clips
+    window.viewer.go_to(0.5)
+    wait_until(lambda: window.viewer.time == 0.5)
+    window.clip_list.select(0)
+    before = window.viewer.view.copy()
+    for _ in range(3):
+        wheel(window.preview, 200, 120)
+    assert [clip.zoom for clip in clips] == [1, pytest.approx(1.002**360, abs=1e-3), 1]
+    assert window.clip_list.row == 1 and len(window.history.done) == 1
+    assert window.panel.zoom.value() == pytest.approx(clips[1].zoom, abs=0.01)
+    assert not np.array_equal(window.viewer.view, before)
+    assert window.status.undo.isVisible() and "zoom 2.1" in window.status.text()
+    window.camera.zooming.stop()  # a pause: the next turn is another step
+    wheel(window.preview, 200, 12000)
+    assert clips[1].zoom == 4 and len(window.history.done) == 2
+    wheel(window.preview, 200, 120)  # nothing nearer than that
+    assert len(window.history.done) == 2
+    window.rail.undo_button.click()
+    window.rail.undo_button.click()
+    assert [clip.zoom for clip in window.project.clips] == [1, 1, 1]
+
+
+def test_no_zooming_during_a_job(window):
+    three_clips(window)
+    window.jobs.run("Test", cancellable, lambda result: None)
+    wheel(window.preview, 200, 120)
+    assert window.project.clips[0].zoom == 1 and not window.history.done
+    window.jobs.cancel()
+    wait_until(lambda: not window.jobs.busy)

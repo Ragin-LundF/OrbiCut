@@ -8,7 +8,16 @@ import numpy as np
 
 from orbicut.analysis.motion import BINS, Motion, salience
 from orbicut.analysis.street import fullness
-from orbicut.project.model import REVIEW, SUGGESTED, Clip, Keyframe, Rules, angle_delta
+from orbicut.analysis.visitors import Visit
+from orbicut.project.model import (
+    REVIEW,
+    SUGGESTED,
+    VISITOR,
+    Clip,
+    Keyframe,
+    Rules,
+    angle_delta,
+)
 
 # In-view movement below this left only an empty street in the reviewed real footage.
 MIN_MOVEMENT = 0.5
@@ -122,15 +131,74 @@ def empty_parts(motion: Motion, rules: Rules) -> list[tuple[float, float]]:
     return [(a + ROOM_BEFORE, b - ROOM_AFTER) for a, b in parts if b - a >= SHORTEST_EMPTY]
 
 
+# Who bends down to the camera people is below the usual view.
+VISIT_PITCH = -40
+
+
+def _with_room(
+    visits: Sequence[Visit], empty: Sequence[tuple[float, float]], duration: float, rules: Rules
+) -> list[tuple[Visit, float]]:
+    """The visits with a second more at both ends, and no tiny rest of a clip beside them.
+
+    Beside each stands the time at which it really began."""
+    result, before = [], 0.0
+    for n, visit in enumerate(visits):
+        before = max([before, *(end for _, end in empty if end <= visit.start)])
+        after = min([duration, *(start for start, _ in empty if start >= visit.end)])
+        start, end = max(before, visit.start - 1), min(after, visit.end + 1)
+        if n + 1 < len(visits):
+            after = min(after, max(end, visits[n + 1].start - 1))
+        if start - before < rules.min_clip_seconds:
+            start = before
+        if after - end < rules.min_clip_seconds:
+            end = after
+        if end - start > 1e-6:
+            result.append((visit._replace(start=start, end=end), visit.start))
+            before = end
+    return result
+
+
+def _visit_clips(
+    visit: Visit,
+    seen: float,
+    rules: Rules,
+    times: np.ndarray,
+    heading: np.ndarray,
+    interval: float,
+) -> list[Clip]:
+    """A view down to the visitor that follows calmly; the visit may have got more room."""
+    length = visit.end - visit.start
+    way = [visit.directions[0]]
+    for direction in visit.directions[1:]:
+        widest = rules.max_pan_speed * interval
+        way.append(way[-1] + max(-widest, min(widest, angle_delta(direction, way[-1]))))
+    clips = []
+    # Equal parts, or a tiny rest would remain of a visit just over the longest clip.
+    count = max(1, math.ceil(length / rules.max_clip_seconds - 1e-6))
+    edges = np.linspace(visit.start, visit.end, count + 1).tolist()
+    for start, end in zip(edges, edges[1:], strict=False):
+        at = np.linspace(start, end, max(1, math.ceil((end - start) / interval)) + 1)
+        yaws = np.interp(at, seen + np.arange(len(way)) * interval, way)
+        yaws = yaws + np.interp(at, times, heading)
+        pitch = float(min(rules.pitch, VISIT_PITCH))
+        keys = [Keyframe(float(t), float(y), pitch) for t, y in zip(at, yaws, strict=True)]
+        clips.append(Clip(start, end, VISITOR, keys))
+    return clips
+
+
 def plan(
-    motion: Motion, duration: float, rules: Rules, empty: Sequence[tuple[float, float]] = ()
+    motion: Motion,
+    duration: float,
+    rules: Rules,
+    empty: Sequence[tuple[float, float]] = (),
+    visits: Sequence[Visit] = (),
 ) -> list[Clip]:
     """One calm shot per segment, varied by cuts, close-ups, transitions and tiny planets.
 
     A shot continues exactly where the previous one ended, unless another direction shows
     clearly more or it has lasted ``max_shot_seconds``. Then it cuts to the other direction
     if enough happens there, else between wide shot and close-up. ``empty`` stretches become
-    removed clips.
+    removed clips, unless somebody visits the camera then; ``visits`` get views of their own.
     """
     rules.validate()
     directions = (np.arange(BINS) + 0.5) * 360 / BINS - 180
@@ -148,11 +216,21 @@ def plan(
     turn_transitions = cycle(("whip", "cut", "fade", "cut"))
     clips, direction, zoom = [], 0.0, 1.0
     shot_start = planet_time = 0.0
+    empty = [(a, b) for a, b in empty if not any(v.start < b and v.end > a for v in visits)]
+    visits = {(v.start, v.end): (v, seen) for v, seen in _with_room(visits, empty, duration, rules)}
     pieces, begin = [], 0.0
-    for first, last in empty:
+    for first, last in sorted([*empty, *visits]):
         pieces += segments(first, rules, begin) + [(first, last)]
         begin = last
     for start, end in pieces + segments(duration, rules, begin):
+        if visit := visits.get((start, end)):
+            shown = _visit_clips(*visit, rules, sample_times, heading, motion.interval)
+            if clips and clips[-1].view == "planet":
+                shown[0].transition = "planet"
+            direction = direction if clips else visit[0].directions[-1]
+            clips += shown
+            shot_start = end
+            continue
         steps = max(1, math.ceil((end - start) / motion.interval))
         times = np.linspace(start, end, steps + 1)
         ease = np.linspace(0, 1, steps + 1)

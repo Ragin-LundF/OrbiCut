@@ -73,9 +73,10 @@ class Toast(QFrame):
         self.timer.stop() if stay else self.timer.start()
         QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, text))
 
-    def after_edit(self):
+    def after_edit(self, goes_on=False):
         """Offer undo with the message about the edit that is being made, if there is one."""
-        self.hide()  # its undo would now take back another edit
+        if not goes_on:
+            self.hide()  # its undo would now take back another edit
         self.edited = True
         QTimer.singleShot(0, self, self.edit_ended)
 

@@ -4,19 +4,29 @@ import math
 from dataclasses import replace
 
 import cv2
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, Qt, QTimer
 
 from orbicut.analysis.motion import HEIGHT, WIDTH
 from orbicut.analysis.tracking import follow
 from orbicut.camera.shots import in_opening, in_transition, shot, yaw_of
+from orbicut.gui.analysis_job import planned
 from orbicut.gui.widgets import TRACKED
 from orbicut.i18n import tr
 from orbicut.project.editing import add_key, film_time, insert
-from orbicut.project.model import CAMERA, FOLLOWED, Clip, Keyframe, angle_delta
+from orbicut.project.model import (
+    CAMERA,
+    FOLLOWED,
+    LEAST_ZOOM,
+    MOST_ZOOM,
+    Clip,
+    Keyframe,
+    angle_delta,
+)
 
 FOCUS_SECONDS = 12
 # Turn to a new focus this near instead of cutting to it, within this time.
 FOCUS_TURN_DEGREES, FOCUS_TURN_SECONDS = 60, 1.5
+ZOOM_PAUSE = 700  # milliseconds without the wheel after which zooming is a new undo step
 
 
 class CameraTools(QObject):
@@ -26,6 +36,35 @@ class CameraTools(QObject):
         self.look = None  # direction chosen with the mouse, not yet a keyframe
         self.target = None  # where in the picture a group was clicked, while it is followed
         self.measured = self.lost = 0
+        self.zooming = QTimer(self)  # runs while the wheel keeps turning
+        self.zooming.setSingleShot(True)
+        self.zooming.setInterval(ZOOM_PAUSE)
+        self.zoomed = None  # the clips and the row changed by it
+
+    def zoom(self, factor):
+        """Change the zoom of the clip in the picture, like the slider in its settings."""
+        window = self.window
+        if window.jobs.busy or window.viewer.frame is None or not planned(window.project):
+            return
+        window.viewer.select_here()
+        row = window.clip_list.row
+        if row < 0:
+            return
+        clip = window.project.clips[row]
+        # Not rounded to the steps of the slider: a trackpad sends very small ones.
+        value = round(min(MOST_ZOOM, max(LEAST_ZOOM, clip.zoom * factor)), 4)
+        if value == clip.zoom:
+            return
+        # Any other edit in between has made a new undo step.
+        edit = clip, len(window.history.done)
+        goes_on = self.zooming.isActive() and edit == self.zoomed
+        window.editing.change("zoom", value, goes_on)
+        window.status.after_edit(goes_on)
+        self.zoomed = clip, len(window.history.done)
+        self.zooming.start()
+        window.panel.show_clip(clip)
+        text = window.locale().toString(value, "f", 1)
+        window.status.setText(tr("Clip {number} · zoom {zoom} ×", number=row + 1, zoom=text))
 
     def drag(self, x, y):
         """Turn the camera as if the scene itself were pulled along with the mouse."""

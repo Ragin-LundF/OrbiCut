@@ -82,6 +82,7 @@ def test_the_selected_clip_repeats_also_a_removed_or_the_last_one(clips, row, en
     clips.show_clips()
     clips.clip_list.select(row)
     clips.show_clip(row)
+    clips.deck.repeat.click()
     shown, starts, jump = [], [], clips.player.jump
     clips.player.played.connect(lambda _, time: shown.append(clips.viewer.time))
     clips.player.jump = lambda target: (starts.append(target), jump(target))
@@ -94,6 +95,7 @@ def test_the_selected_clip_repeats_also_a_removed_or_the_last_one(clips, row, en
 
 def test_repeating_gives_up_when_no_picture_comes(clips):
     clips.clip_list.select(2)
+    clips.deck.repeat.click()
     clips.player.upcoming = 4  # the clip was begun, but the video had already ended
     clips.viewer.finish()
     assert not clips.player.playing()
@@ -102,7 +104,7 @@ def test_repeating_gives_up_when_no_picture_comes(clips):
 def test_without_repeat_the_film_plays_on_and_the_selection_follows(clips):
     clips.project.clips[1].enabled = False
     clips.show_clips()
-    clips.deck.repeat.click()
+    assert not clips.deck.repeat.isChecked()  # as it starts
     clips.viewer.go_to(0)
     rows = []
     clips.clip_list.selected.connect(lambda row: rows.append(row))
@@ -112,7 +114,6 @@ def test_without_repeat_the_film_plays_on_and_the_selection_follows(clips):
 
 
 def test_stop_returns_to_where_playing_began(clips):
-    clips.deck.repeat.setChecked(False)
     clips.viewer.go_to(1 / 6)
     press(clips, "S")
     assert frame(clips) == 1  # nothing to stop

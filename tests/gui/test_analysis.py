@@ -159,6 +159,7 @@ def test_analysis_passes_its_suggestion_on(window, monkeypatch):
 
     def analyze(source, rules, progress, cancel, suggest_start, frames_dir):
         assert rules.prefer_front is False and rules.skip_empty is False
+        assert rules.show_visitors is True
         suggest_start(0.5)
         return Project(
             source, 1, 6, rules, [Clip(0, 0.5, "new"), Clip(0.5, 1, "empty", enabled=False)]
@@ -174,6 +175,8 @@ def test_analysis_passes_its_suggestion_on(window, monkeypatch):
     def choose(dialog):
         dialog.front.setChecked(False)
         dialog.skip_empty.setChecked(False)
+        assert not dialog.visitors.isChecked()
+        dialog.visitors.setChecked(True)
         dialog.fields["max_clip_seconds"].setValue(15)
         dialog.accept()
         return dialog.result()

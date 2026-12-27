@@ -13,7 +13,6 @@ def test_playback_shows_every_frame_in_order_in_real_time_and_stops_at_the_end(w
     show_view = window.viewer.show_view
     window.viewer.show_view = lambda: (shown.append(window.viewer.time), show_view())
     started = time.monotonic()
-    window.deck.repeat.setChecked(False)
     window.deck.play.click()
     assert window.player.playing()
     wait_until(lambda: not window.player.playing())
@@ -83,7 +82,6 @@ def test_picture_follows_the_sound_clock(window, monkeypatch):
     monkeypatch.setattr(player, "open_sound", lambda: sink)
     # More sound than the output takes, so that its clock counts until the picture ends.
     monkeypatch.setattr(player, "stream_sound", lambda s, t, sounds, c: sounds.put(bytes(10**6)))
-    window.deck.repeat.setChecked(False)
     window.deck.play.click()
     wait_until(lambda: not window.player.playing())
     assert time.monotonic() - sink.started > 1.5
@@ -99,7 +97,6 @@ def test_a_slow_sound_device_does_not_skip_the_first_pictures(window, monkeypatc
     monkeypatch.setattr(player, "stream_sound", lambda s, t, sounds, c: sounds.put(bytes(100)))
     shown = []
     window.player.played.connect(lambda frame, time: shown.append(time))
-    window.deck.repeat.setChecked(False)
     window.deck.play.click()
     wait_until(lambda: not window.player.playing())
     assert shown[0] == 0
@@ -108,7 +105,6 @@ def test_a_slow_sound_device_does_not_skip_the_first_pictures(window, monkeypatc
 def test_picture_continues_when_the_sound_output_is_lost(window, monkeypatch):
     monkeypatch.setattr(player, "open_sound", lambda: FakeSink(lost=True))
     monkeypatch.setattr(player, "stream_sound", lambda s, t, sounds, c: sounds.put(bytes(100)))
-    window.deck.repeat.setChecked(False)
     window.deck.play.click()
     wait_until(lambda: not window.player.playing())
     assert window.viewer.time > 0.8
@@ -119,7 +115,6 @@ def test_playback_skips_removed_parts(window):
     window.project.clips.append(Clip(2 / 3, 1, "c"))
     shown, show_view = [], window.viewer.show_view
     window.viewer.show_view = lambda: (shown.append(round(window.viewer.time * 6)), show_view())
-    window.deck.repeat.setChecked(False)
     window.deck.play.click()
     wait_until(lambda: not window.player.playing())
     # A busy computer may drop late pictures, but never shows removed ones.

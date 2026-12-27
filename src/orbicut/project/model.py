@@ -20,9 +20,11 @@ OPENINGS = ("planet", "fade", "cut")
 # Clip labels are stored in project files as they are; only the display is translated.
 SUGGESTED = "Suggested group"
 REVIEW = "Check manually"
+VISITOR = "Close to the camera"
 FOLLOWED = "Following a group"
 CAMERA = "Your camera"
 UNPLANNED = "Not analyzed yet"
+LEAST_ZOOM, MOST_ZOOM = 0.5, 4
 
 
 def angle_delta(target: float, current: float) -> float:
@@ -42,14 +44,16 @@ class Rules:
     planet_every_seconds: float = 300.0
     prefer_front: bool = True  # show groups that arrive rather than those that leave
     skip_empty: bool = True  # a new analysis removes stretches in which nothing happens
+    show_visitors: bool = False  # look at people who come right up to the camera and stay
     opening: str = "planet"  # how the film begins, whichever clip comes first
 
     def validate(self) -> None:
         values = asdict(self)
         if values.pop("opening") not in OPENINGS:
             raise ValueError(tr("Unknown opening"))
-        if {type(values.pop(name)) for name in ("prefer_front", "skip_empty")} != {bool}:
-            raise ValueError(tr("Groups from the front and empty scenes must be true or false"))
+        switches = ("prefer_front", "skip_empty", "show_visitors")
+        if {type(values.pop(name)) for name in switches} != {bool}:
+            raise ValueError(tr("{names} must be true or false", names=", ".join(switches)))
         if not all(math.isfinite(v) for v in values.values()):
             raise ValueError(tr("Rules must contain finite numbers"))
         if not 0.1 <= self.sample_seconds <= 10:
@@ -162,7 +166,7 @@ class Project:
             previous_end = clip.end
             if clip.view not in VIEWS or clip.transition not in TRANSITIONS:
                 raise ValueError(tr("Unknown view or unknown transition"))
-            if not 0.5 <= clip.zoom <= 4:
+            if not LEAST_ZOOM <= clip.zoom <= MOST_ZOOM:
                 raise ValueError(tr("The zoom must be between 0.5 and 4"))
             previous_time = -1.0
             for key in clip.keyframes:

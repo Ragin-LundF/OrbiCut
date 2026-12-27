@@ -50,6 +50,7 @@ All numbers must be finite.
 | `planet_every_seconds` | 300.0 | >= 0 | Minimum distance between tiny planets; 0 means none |
 | `prefer_front` | true | true, false | Show arriving rather than leaving groups |
 | `skip_empty` | true | true, false | A new analysis removes stretches in which nothing happens |
+| `show_visitors` | false | true, false | A new analysis looks at people who come right up to the camera and stay |
 | `opening` | `planet` | `planet`, `fade`, `cut` | How the film begins; `cut` means no effect |
 
 Very short sources or infeasible minimum/maximum combinations can produce shorter clips.
@@ -61,7 +62,7 @@ Very short sources or infeasible minimum/maximum combinations can produce shorte
   horizon (0).
 - Files without `opening` get it from the transition of their first clip, even if that clip is
   removed.
-- Files without `prefer_front` or `skip_empty` get the default; their clips stay as they are until
+- Files without `prefer_front`, `skip_empty` or `show_visitors` get the default; their clips stay as they are until
   the next analysis.
 - Files without `reviewed` load with no clip reviewed. A new analysis keeps the mark only of clips
   that it keeps, the pinned ones.

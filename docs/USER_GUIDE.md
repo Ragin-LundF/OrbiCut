@@ -42,8 +42,7 @@ explained in [Project format](PROJECT_FORMAT.md#rules).
 
 The buttons below the picture go to the start, back 30 seconds, to the previous clip, play or pause,
 stop, to the next clip, forward 30 seconds and to the end. **Stop** returns to where playing began.
-While **Repeat the selected clip** at the left is on, only that clip is played, again and again; switch
-it off to watch the film. The marks on the position bar show your own clips, clips to check and places where
+While **Repeat the selected clip** at the left is on, only that clip is played, again and again. The marks on the position bar show your own clips, clips to check and places where
 something was removed.
 
 ## Editing
@@ -53,6 +52,7 @@ something was removed.
 | Leave a clip out, or bring it back | Select it, **Remove (E)** or **Restore (E)** |
 | Change direction, zoom, view or transition | Select the clip, open **Clip (A)** at the right |
 | Aim the camera | Drag the picture |
+| Zoom the clip in the picture | Mouse wheel or pinch on the picture; it applies to the whole clip at once, without a keyframe |
 | Keep that view | **Keyframe (K)** |
 | Follow a group | **Follow (G)**, then click the group |
 | Cut out a part | **Cut out (X)** at one end, and again at the other; Esc cancels |
@@ -165,6 +165,15 @@ seconds or more in which the street is free and hardly anything moves. The card 
 says how many there are; **Show them** lists them. Click one to look at it and choose **Restore (E)**
 to bring it back. Sound and music jump where a scene is left out. This needs a camera that stands still and a
 film of at least two minutes.
+
+## People who come up to the camera
+
+**Show people who come up to the camera** makes the analysis look for performers who stop within
+about two metres for several seconds. These clips look further down and are called **Close to the
+camera**. The directions in which your own group stands most of the time are left out. It is off at
+first; switch it on when you start an analysis. Some of these clips will show somebody who only
+passes closely: go through them and turn the camera where you like. This needs a camera that stands
+still.
 
 ## Which format?
 

@@ -1,12 +1,13 @@
 """The film as a row of clips: jump, zoom, scroll and drag the edges of clips."""
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QScrollBar, QWidget
 
 from orbicut.gui.analysis_job import planned
 from orbicut.gui.filmstrip import HEIGHT, TOP, paint_film
 from orbicut.gui.theme import MUTED
+from orbicut.gui.widgets import pinched
 from orbicut.i18n import tr
 from orbicut.project.editing import film_duration, film_time, move_edge
 
@@ -137,11 +138,8 @@ class Timeline(QWidget):
         event.accept()
 
     def event(self, event):
-        if (
-            event.type() == QEvent.Type.NativeGesture
-            and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture
-        ):
-            self.zoom(max(0.1, 1 + event.value()), event.position().x())
+        if zoom := pinched(event):
+            self.zoom(zoom, event.position().x())
             return True
         return super().event(event)
 

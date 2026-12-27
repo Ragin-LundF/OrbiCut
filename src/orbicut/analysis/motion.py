@@ -37,6 +37,7 @@ class Motion:
     activity: np.ndarray  # samples x BINS, share of moving pixels per fixed direction
     front: np.ndarray | None = None  # weight per fixed direction, less where backs are seen
     ground: np.ndarray | None = None  # small pictures of the street, one per sample
+    near: np.ndarray | None = None  # the same of the ground right beside the camera
 
 
 def keyframe_interval(source: str) -> float:
@@ -99,10 +100,12 @@ def measure(
     cancel: Event,
     shrink: Callable[[np.ndarray], np.ndarray] | None = None,
     frames_dir: Path | None = None,
+    shrink_near: Callable[[np.ndarray], np.ndarray] | None = None,
 ) -> Motion:
     """Analyze ``count`` samples while holding only one background window in memory.
 
     ``shrink`` makes a small picture of each aligned band, to be kept as ``ground``.
+    ``shrink_near`` does the same with the whole aligned panorama, to be kept as ``near``.
     ``frames_dir`` receives one small colour panorama per sample: 000001.jpg, 000002.jpg, ...
     """
     # Reading keyframes only avoids decoding (and even reading) about 95% of 8K footage.
@@ -114,7 +117,7 @@ def measure(
         # A second output of the same run, so that the source is decoded only once.
         args += ["-map", "0:v:0", "-vf", f"fps={1 / interval},scale=768:384:flags=area"]
         args += ["-q:v", "5", str(frames_dir).replace("%", "%%") + "/%06d.jpg"]
-    heading, window, activity, ground = [], [], [], []
+    heading, window, activity, ground, near = [], [], [], [], []
     reference, frame = None, None
     with ffmpeg(args, cancel, read=True) as process:
         for index in range(count):
@@ -138,6 +141,8 @@ def measure(
             window.append(np.roll(frame[SKYLINE.start : BOTTOM], shift, axis=1))
             if shrink:
                 ground.append(shrink(window[-1]))
+            if shrink_near:
+                near.append(shrink_near(np.roll(frame, shift, axis=1)))
             pending = len(heading) - sum(map(len, activity))
             if pending == BACKGROUND_SAMPLES or index == count - 1:
                 stack = np.stack(window)
@@ -150,5 +155,5 @@ def measure(
         raise ValueError(
             tr("The video ends unexpectedly at {seconds:.0f} s", seconds=len(heading) * interval)
         )
-    pictures = np.stack(ground) if ground else None
-    return Motion(interval, np.array(heading), np.concatenate(activity), ground=pictures)
+    pictures = (np.stack(small) if small else None for small in (ground, near))
+    return Motion(interval, np.array(heading), np.concatenate(activity), None, *pictures)
