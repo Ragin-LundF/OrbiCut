@@ -26,6 +26,7 @@ Clip:
 | `view` | `normal` | `normal` or `planet` |
 | `transition` | `cut` | Into this clip: `cut`, `fade`, `whip`, `planet`; without effect in the first clip of the film |
 | `pinned` | false | A user decision that a new analysis keeps |
+| `reviewed` | false | The user has looked at the clip and kept, removed or restored it |
 
 Keyframe: `time` (strictly increasing, inside the clip), `yaw` in degrees (may be unwrapped
 beyond ±180), `pitch` (-90 to 90, or `null` to follow the rules; set in all keyframes of a clip
@@ -48,6 +49,7 @@ All numbers must be finite.
 | `max_shot_seconds` | 24.0 | > 0 | Vary the shot after this time |
 | `planet_every_seconds` | 300.0 | >= 0 | Minimum distance between tiny planets; 0 means none |
 | `prefer_front` | true | true, false | Show arriving rather than leaving groups |
+| `skip_empty` | true | true, false | A new analysis removes stretches in which nothing happens |
 | `opening` | `planet` | `planet`, `fade`, `cut` | How the film begins; `cut` means no effect |
 
 Very short sources or infeasible minimum/maximum combinations can produce shorter clips.
@@ -59,6 +61,10 @@ Very short sources or infeasible minimum/maximum combinations can produce shorte
   horizon (0).
 - Files without `opening` get it from the transition of their first clip, even if that clip is
   removed.
+- Files without `prefer_front` or `skip_empty` get the default; their clips stay as they are until
+  the next analysis.
+- Files without `reviewed` load with no clip reviewed. A new analysis keeps the mark only of clips
+  that it keeps, the pinned ones.
 - Clip labels are stored in English and translated only for display. Known German labels of
   older projects are converted on load.
 - Unknown versions, unknown fields and invalid values are rejected with the field name.

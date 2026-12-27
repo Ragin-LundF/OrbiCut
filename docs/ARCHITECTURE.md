@@ -27,19 +27,50 @@ The diagram shows the main dependencies.
 | `cli.py`, `demo.py` | Command line entry points; synthetic panorama |
 | `i18n/` | Translation; English source text is the key, `de.py` holds German |
 | `project/model.py` | `Rules`, `Keyframe`, `Clip`, `Project` and validation |
-| `project/editing.py` | Split, insert, move an edge, add keyframe |
+| `project/editing.py` | Split, insert, move an edge, add keyframe; film times, jumps and chapters |
 | `project/storage.py` | Save and load JSON, migrations |
 | `camera/projection.py` | Equirectangular geometry |
 | `camera/shots.py` | Virtual camera, transitions, tiny planet, render |
 | `media/ffmpeg.py` | Cancellable subprocess |
 | `media/source.py` | Probe and source checks |
 | `media/streaming.py` | Picture and sound decoding for the preview |
+| `media/panoramas.py` | Cache of small panoramas for the clip pictures |
 | `media/export.py` | Render, encode, join, sound, publish |
-| `analysis/` | `motion`, `walking` (where groups come from), `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
-| `gui/` | `app` (startup), `window` (ties everything together), `player` (playback with sound clock), `camera_tools` (drag, keyframes, follow a group), `sidebar`, `clip_table`, `widgets` (preview, timeline), `export_dialog`, `recovery` (automatic backup), `worker` (background jobs), `texts` (live language switch), `theme` |
+| `analysis/` | `motion`, `walking` (where groups come from), `street` (how full the street is), `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
+| `gui/` | The desktop application, see below |
 
 The `project` package is independent of Qt, OpenCV and FFmpeg. Rules example:
 `config/default.json`.
+
+### Inside `gui/`
+
+`app` starts the application. `window` arranges the parts, connects them and keeps them in step
+with the project. It holds the project itself and whether it has unsaved changes.
+
+| Modules | Responsibility |
+|---|---|
+| `start_page`, `recent` | First page; the projects used last |
+| `header`, `job_strip`, `toast` | Top row; the running job in it; short messages with undo |
+| `deck`, `scrubber` | Playback buttons; the position bar with its marks |
+| `rail`, `panel`, `controls` | Tools at the right edge; settings of a clip and of all clips; their buttons and sliders |
+| `clip_list`, `clip_model`, `clip_view` | Clip list with filters; its data; how it is painted |
+| `timeline_box`, `timeline`, `filmstrip` | Frame of the timeline; mouse, zoom and trimming; how it is painted |
+| `thumbnails` | Pictures of the clips, made in a thread from `media/panoramas`. List and timeline each announce which clips they show; other requests are dropped |
+| `analyze_card`, `result_card`, `badge` | Cards over the picture before and after the analysis; clip and state on the picture |
+| `widgets`, `elided_label` | The picture (`Preview`) and shared helpers such as `clock`; text that is shortened to fit |
+| `viewer` | The frame on screen, its position in the film, moving through the film |
+| `player` | Playback with the sound clock, single frames while seeking |
+| `camera_tools` | Drag, keyframes, follow a group |
+| `clip_editing`, `history` | Remove, trim and change clips; undo and redo |
+| `project_files`, `recovery` | Open, save, relink and export; automatic backup |
+| `jobs`, `worker` | The one long job with progress, cancelling and closing; its thread |
+| `analysis_job` | Starts the analysis and takes over its suggestions |
+| `full_screen` | Shows only the picture with the deck floating over it; hides deck and pointer while nothing is done |
+| `analysis_dialog`, `export_dialog`, `shortcuts_dialog`, `dialog_parts` | Options asked before a job starts; list of keys; what the dialogs share |
+| `texts`, `theme`, `icons` | Live language switch; colours and stylesheet; SVG line icons |
+
+The tools (`viewer` to `full_screen`) are objects that own their state and get the window; the
+window has one of each, for example `window.history`.
 
 ## Coordinates and time
 

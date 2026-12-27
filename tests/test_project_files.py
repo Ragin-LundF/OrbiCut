@@ -91,6 +91,7 @@ def test_moved_and_copied_folders_use_their_own_media(folder, tmp_path):
         (lambda d: d.update(rules=None), "Rules"),
         (lambda d: d["rules"].update(zoom=1), "zoom"),
         (lambda d: d["clips"][1].update(enabled="false"), 'Clip 2: field "enabled"'),
+        (lambda d: d["clips"][1].update(reviewed=1), 'Clip 2: field "reviewed"'),
         (lambda d: d["clips"][0].pop("keyframes"), 'Clip 1: field "keyframes"'),
         (lambda d: d["clips"][0]["keyframes"][0].pop("yaw"), 'Clip 1, keyframe: field "yaw"'),
         (lambda d: d.update(schema_version=3), "project version: 3"),
@@ -104,6 +105,20 @@ def test_invalid_fields_are_named(folder, change, message):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match=message):
         load_project(path)
+
+
+def test_reviewed_clips_are_saved_and_older_files_have_none(folder):
+    path = folder / "p.json"
+    project = build(folder / "media" / "source.mp4")
+    project.clips[1].reviewed = True
+    save_project(project, path)
+    assert load_project(path) == project
+    data = json.loads(path.read_text())
+    for clip in data["clips"]:
+        del clip["reviewed"]
+    path.write_text(json.dumps(data))
+    project.clips[1].reviewed = False
+    assert load_project(path) == project
 
 
 def test_german_labels_of_older_files_become_english(folder):
@@ -181,13 +196,14 @@ def test_older_files_keep_how_their_film_begins(folder, transitions, enabled, op
     path = folder / "p.json"
     save_project(project, path)
     data = json.loads(path.read_text())
-    del data["rules"]["opening"], data["rules"]["prefer_front"]
+    for name in ("opening", "prefer_front", "skip_empty"):
+        del data["rules"][name]
     path.write_text(json.dumps(data))
     rules = load_project(path).rules
-    assert (rules.opening, rules.prefer_front) == (opening, True)
+    assert (rules.opening, rules.prefer_front, rules.skip_empty) == (opening, True, True)
 
 
-@pytest.mark.parametrize("change", [{"opening": "whip"}, {"prefer_front": 1}])
-def test_invalid_opening_and_front_rules_are_rejected(change):
-    with pytest.raises(ValueError, match="opening"):
+@pytest.mark.parametrize("change", [{"opening": "whip"}, {"prefer_front": 1}, {"skip_empty": 0}])
+def test_invalid_opening_and_analysis_choices_are_rejected(change):
+    with pytest.raises(ValueError, match="opening|empty"):
         Rules(**change).validate()

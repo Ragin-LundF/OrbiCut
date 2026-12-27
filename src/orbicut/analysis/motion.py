@@ -9,6 +9,7 @@ import math
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from threading import Event
 
 import cv2
@@ -35,6 +36,7 @@ class Motion:
     heading: np.ndarray  # degrees; panorama yaw = fixed direction + heading
     activity: np.ndarray  # samples x BINS, share of moving pixels per fixed direction
     front: np.ndarray | None = None  # weight per fixed direction, less where backs are seen
+    ground: np.ndarray | None = None  # small pictures of the street, one per sample
 
 
 def keyframe_interval(source: str) -> float:
@@ -95,14 +97,24 @@ def measure(
     interval: float,
     progress: Callable[[float], None],
     cancel: Event,
+    shrink: Callable[[np.ndarray], np.ndarray] | None = None,
+    frames_dir: Path | None = None,
 ) -> Motion:
-    """Analyze ``count`` samples while holding only one background window in memory."""
+    """Analyze ``count`` samples while holding only one background window in memory.
+
+    ``shrink`` makes a small picture of each aligned band, to be kept as ``ground``.
+    ``frames_dir`` receives one small colour panorama per sample: 000001.jpg, 000002.jpg, ...
+    """
     # Reading keyframes only avoids decoding (and even reading) about 95% of 8K footage.
     keyframes = ["-discard", "nokey"] if keyframe_interval(source) <= 2.05 else []
     args = [*keyframes, "-t", str(count * interval), "-i", source, "-map", "0:v:0"]
     args += ["-vf", f"fps={1 / interval},scale={WIDTH}:{HEIGHT}:flags=area,format=gray"]
     args += ["-f", "rawvideo", "pipe:1"]
-    heading, window, activity = [], [], []
+    if frames_dir:
+        # A second output of the same run, so that the source is decoded only once.
+        args += ["-map", "0:v:0", "-vf", f"fps={1 / interval},scale=768:384:flags=area"]
+        args += ["-q:v", "5", str(frames_dir).replace("%", "%%") + "/%06d.jpg"]
+    heading, window, activity, ground = [], [], [], []
     reference, frame = None, None
     with ffmpeg(args, cancel, read=True) as process:
         for index in range(count):
@@ -124,6 +136,8 @@ def measure(
             shift = -round(heading[-1] * WIDTH / 360)
             reference = 0.97 * reference + 0.03 * np.roll(edges, shift, axis=1)
             window.append(np.roll(frame[SKYLINE.start : BOTTOM], shift, axis=1))
+            if shrink:
+                ground.append(shrink(window[-1]))
             pending = len(heading) - sum(map(len, activity))
             if pending == BACKGROUND_SAMPLES or index == count - 1:
                 stack = np.stack(window)
@@ -136,4 +150,5 @@ def measure(
         raise ValueError(
             tr("The video ends unexpectedly at {seconds:.0f} s", seconds=len(heading) * interval)
         )
-    return Motion(interval, np.array(heading), np.concatenate(activity))
+    pictures = np.stack(ground) if ground else None
+    return Motion(interval, np.array(heading), np.concatenate(activity), ground=pictures)

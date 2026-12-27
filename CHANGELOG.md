@@ -4,6 +4,18 @@
 
 ### Added
 
+- New interface: clip list with pictures at the left, playback below the picture, editing tools and
+  settings at the right, a filmstrip as timeline.
+- Start page with the projects used last; videos and projects can be dropped on it.
+- Playback buttons and keys for start, end, 30 seconds back and forward, previous and next clip, and
+  stop. The selected clip can be repeated; this is on at first.
+- Review clips one by one: **Keep & next** (Enter) and **Remove** (E), filters for clips to check,
+  your own and removed ones, and a mark for reviewed clips that is saved in the project. Earlier
+  versions cannot open projects saved with it.
+- After an analysis a card shows the result, offers to leave out a quiet beginning and leads to the
+  clips that need checking.
+- Messages offer **Undo** after an edit. A dot shows unsaved changes; Cmd/Ctrl+S saves. **?** lists all
+  keys.
 - Turn the camera by dragging the picture and set keyframes (K); the camera moves smoothly
   between keyframes at most 30 seconds apart.
 - Follow a group (G): click it and the camera follows for about 12 seconds; the path and the
@@ -16,13 +28,16 @@
   their backs. Can be switched off; without a common walking direction nothing changes.
 - Opening effect for the film: planet flight, fade in or none. It applies to whichever clip comes
   first and may last longer than that clip.
-- After the analysis, a quiet beginning is offered for removal.
+- Leave out empty scenes: the analysis removes stretches of 12 seconds or more in which the street
+  is free and hardly anything moves. They stay in the list and can be brought back. Can be
+  switched off.
 - Export as MKV and with H.265 or AV1, in three quality levels; `--codec` and `--quality` on the
   command line.
-- Full-screen preview (F): only the picture and the playback bar; Esc or F leaves it.
+- Full screen (F): only the picture. Playback, Remove and Keep & next float over it and hide with the
+  mouse pointer after 2.5 seconds; Esc or F leaves it.
 - Timeline zoom: + and −, Ctrl/Cmd with the mouse wheel, or pinching; the wheel scrolls.
 - Redo for clip edits.
-- Timeline, position and table show the finished film without gaps at removed parts.
+- Timeline, position and list show the finished film without gaps at removed parts.
 - Preview with original sound; playback skips removed clips.
 - Export in 720p, 1080p or 4K (`--size` on the command line).
 - Cuts, close-ups, crossfade, whip pan and planet transitions, and tiny planet views,
@@ -36,6 +51,11 @@
 
 ### Changed
 
+- The export dialog shows folder and name first; format, encoding, resolution and quality are behind
+  **Change**. It warns about clips that have not been checked. The analysis dialog has the same look.
+- **Analyze** first asks for its options in a dialog; they moved there from the side panel.
+- The automatic camera no longer pans away from a group to a wall or an empty place, and rarely
+  looks where next to nothing happens during the whole film.
 - One **Export** button opens a dialog with folder, name, format, encoding, resolution and quality.
   It remembers the last choices and picks a free name if the file exists.
 - The analysis takes longer when it looks for the walking direction (about 20 s more for 95 minutes
@@ -55,7 +75,11 @@
   `smoothing` is gone and must be removed from custom rule files. Default field of view is 75.
 - Project schema 2 adds a relative source reference. Schema 1 still loads; version 0.1.0
   cannot open schema 2.
-- Redesigned dark interface.
+- Times from one hour on show hours: 1:32:04 instead of 92:04.
+- Redesigned dark interface: new colours, line icons, slim scroll bars that are always visible, and
+  digits of equal width in all times. Clips on the timeline show their state by symbol and colour.
+- The window fits on a screen of 1280x800; the settings scroll if they do not fit. The mouse wheel
+  no longer changes a setting by accident.
 - Faster export and smooth preview playback; seeking no longer blocks the window.
 - Repository documentation is English and reorganized under `docs/`.
 

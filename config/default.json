@@ -9,5 +9,6 @@
   "max_shot_seconds": 24.0,
   "planet_every_seconds": 300.0,
   "prefer_front": true,
+  "skip_empty": true,
   "opening": "planet"
 }

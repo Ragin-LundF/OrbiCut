@@ -6,8 +6,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .DS_Store
-media/
-models/
+/media/
+/models/
 runs/
 *.mp4
 *.mov

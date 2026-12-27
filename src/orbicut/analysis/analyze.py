@@ -7,7 +7,8 @@ from pathlib import Path
 from threading import Event
 
 from orbicut.analysis.motion import measure
-from orbicut.analysis.planner import plan, quiet_start
+from orbicut.analysis.planner import empty_parts, plan, quiet_start
+from orbicut.analysis.street import ground
 from orbicut.analysis.walking import find_front
 from orbicut.i18n import tr
 from orbicut.media.ffmpeg import check_cancelled
@@ -21,8 +22,12 @@ def analyze(
     progress: Callable[[int], None] = lambda value: None,
     cancel: Event | None = None,
     suggest_start: Callable[[float], None] = lambda time: None,
+    frames_dir: Path | None = None,
 ) -> Project:
-    """Plan the whole film; ``suggest_start`` is told where a quiet beginning ends, if any."""
+    """Plan the whole film; ``suggest_start`` is told where a quiet beginning ends, if any.
+
+    ``frames_dir`` is an empty folder for small panoramas, from which thumbnails are made.
+    """
     cancel = cancel or Event()
     rules = rules or Rules()
     rules.validate()
@@ -38,6 +43,8 @@ def analyze(
         rules.sample_seconds,
         lambda share: progress(round(measuring * share)),
         cancel,
+        ground if rules.skip_empty else None,
+        frames_dir,
     )
     if rules.prefer_front:
         motion.front = find_front(
@@ -50,5 +57,7 @@ def analyze(
         )
     if (start := quiet_start(motion, rules)) is not None:
         suggest_start(start)
+    # The quiet beginning is the user's choice and must not be cut to pieces before.
+    empty = [part for part in empty_parts(motion, rules) if part[0] >= (start or 0)]
     progress(100)
-    return Project(source, duration, fps, rules, plan(motion, duration, rules))
+    return Project(source, duration, fps, rules, plan(motion, duration, rules, empty))

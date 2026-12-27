@@ -124,6 +124,46 @@ def film_duration(clips: list[Clip]) -> float:
     return sum(clip.end - clip.start for clip in clips if clip.enabled)
 
 
+# Jumps in the film: they take and return source times, never one in a removed clip. The result
+# is None if every clip is removed.
+
+# Deeper in a clip than this, the previous chapter is the beginning of the clip itself.
+CHAPTER_SECONDS = 1.0
+# The player counts whole milliseconds, so the start of a clip may be read a little too early.
+ROUNDING = 0.002
+
+
+def film_start(clips: list[Clip]) -> float | None:
+    return source_time(clips, 0)
+
+
+def film_end(clips: list[Clip], fps: float) -> float | None:
+    """The last frame of the film."""
+    return jump(clips, 0, math.inf, fps)
+
+
+def jump(clips: list[Clip], time: float, seconds: float, fps: float) -> float | None:
+    """Move by ``seconds`` of the film, at most to its first or last frame."""
+    target = min(film_time(clips, time) + seconds, film_duration(clips) - 1 / fps)
+    # A sum a trace too small would end behind a clip, where a removed one may begin.
+    return source_time(clips, max(0, target) + 1e-9)
+
+
+def previous_chapter(clips: list[Clip], time: float) -> float | None:
+    """The start of this clip or, close to it, of the clip before; at first the film start."""
+    starts = [
+        clip.start
+        for clip in clips
+        if clip.enabled and (clip.end <= time + ROUNDING or clip.start < time - CHAPTER_SECONDS)
+    ]
+    return starts[-1] if starts else film_start(clips)
+
+
+def next_chapter(clips: list[Clip], time: float) -> float | None:
+    """The start of the next clip in the film; None in the last one, there is nothing to go to."""
+    return next((c.start for c in clips if c.enabled and c.start > time + ROUNDING), None)
+
+
 # Keyframes set by hand within this time belong to one camera move.
 LINK_SECONDS = 30
 
@@ -170,6 +210,8 @@ def add_key(clips: list[Clip], time: float, yaw: float, pitch: float, default: f
     turn = time - max(TURN_SECONDS, offset / TURN_SPEED)
     keys = [k for k in keys if (k.user and abs(k.time - time) > 0.02) or k.time <= turn]
     keys = sorted([*keys, Keyframe(time, yaw, pitch, True)], key=lambda k: k.time)
-    result = replace(base, end=clip.end, keyframes=keys, pinned=True)
+    # Joined clips are reviewed only if all of them were.
+    reviewed = all(c.reviewed for c in clips[first : index + 1])
+    result = replace(base, end=clip.end, keyframes=keys, pinned=True, reviewed=reviewed)
     clips[first : index + 1] = [result]
     return result

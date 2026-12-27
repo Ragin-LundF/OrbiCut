@@ -33,6 +33,7 @@ class Player(QObject):
 
     played = Signal(object, float)  # frame and its source time while playing
     loaded = Signal(object, float)  # the same for a single frame
+    ended = Signal()  # playing has reached the end of the video; the receiver pauses or jumps
     state_changed = Signal(bool)
     failed = Signal(str)
 
@@ -199,7 +200,7 @@ class Player(QObject):
                 self.clock = now - self.upcoming / self.fps
                 break
             if item is None:
-                self.pause()
+                self.ended.emit()
                 return
             frame, time = item, self.upcoming / self.fps
             self.upcoming += 1

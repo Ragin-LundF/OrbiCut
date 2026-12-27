@@ -41,12 +41,15 @@ class Rules:
     max_shot_seconds: float = 24.0
     planet_every_seconds: float = 300.0
     prefer_front: bool = True  # show groups that arrive rather than those that leave
+    skip_empty: bool = True  # a new analysis removes stretches in which nothing happens
     opening: str = "planet"  # how the film begins, whichever clip comes first
 
     def validate(self) -> None:
         values = asdict(self)
-        if values.pop("opening") not in OPENINGS or type(values.pop("prefer_front")) is not bool:
-            raise ValueError(tr("Unknown opening or invalid choice for groups from the front"))
+        if values.pop("opening") not in OPENINGS:
+            raise ValueError(tr("Unknown opening"))
+        if {type(values.pop(name)) for name in ("prefer_front", "skip_empty")} != {bool}:
+            raise ValueError(tr("Groups from the front and empty scenes must be true or false"))
         if not all(math.isfinite(v) for v in values.values()):
             raise ValueError(tr("Rules must contain finite numbers"))
         if not 0.1 <= self.sample_seconds <= 10:
@@ -82,6 +85,7 @@ class Clip:
     view: str = "normal"
     transition: str = "cut"  # leads into this clip
     pinned: bool = False  # the user's own decision; a new analysis keeps it
+    reviewed: bool = False  # the user has looked at it and decided
 
     def yaw_at(self, time: float) -> float:
         if not self.keyframes:
@@ -121,6 +125,11 @@ class Clip:
             + seconds * speed(n) * share * (1 - share) ** 2
             - seconds * speed(n + 1) * share * share * (1 - share)
         )
+
+
+def needs_check(clip: Clip) -> bool:
+    """Whether the analysis was unsure about a clip of the film and nobody has decided yet."""
+    return clip.enabled and clip.label == REVIEW and not clip.pinned and not clip.reviewed
 
 
 @dataclass

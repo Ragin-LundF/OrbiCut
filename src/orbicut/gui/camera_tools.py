@@ -29,7 +29,7 @@ class CameraTools(QObject):
 
     def drag(self, x, y):
         """Turn the camera as if the scene itself were pulled along with the mouse."""
-        if self.window.busy or self.window.frame is None:
+        if self.window.jobs.busy or self.window.viewer.frame is None:
             return
         rules, clip, _ = self.current_shot()
         if clip.view == "planet" or (not self.look and self.moving(rules, clip)):
@@ -39,13 +39,13 @@ class CameraTools(QObject):
             return
         if self.window.player.playing():
             self.window.player.pause()
-        camera = shot(self.looking(clip), rules, self.window.time)
+        camera = shot(self.looking(clip), rules, self.window.viewer.time)
         # The picture is 2 * scale wide at distance 1; near the poles a turn moves it less.
         yaw = math.degrees(2 * camera.scale * x) / max(0.3, math.cos(math.radians(camera.pitch)))
         pitch = math.degrees(2 * camera.scale * y * 9 / 16)
         self.look = (camera.yaw - yaw, max(-85.0, min(85.0, camera.pitch + pitch)))
         self.window.status.setText(tr("Camera turned · press K to keep it as a keyframe"))
-        self.window.show_view()
+        self.window.viewer.show_view()
 
     def looking(self, clip):
         """The clip as shown: with the direction that was chosen with the mouse, if any."""
@@ -57,14 +57,15 @@ class CameraTools(QObject):
         """Where the picture lies in the film; endless where no opening effect belongs."""
         if self.look or not clip.enabled:
             return math.inf
-        return film_time(self.window.project.clips, self.window.time)
+        return film_time(self.window.project.clips, self.window.viewer.time)
 
     def moving(self, rules, clip):
         """Whether an effect moves the camera at the moment."""
-        return in_opening(rules, self.film_time(clip)) or in_transition(clip, self.window.time)
+        time = self.window.viewer.time
+        return in_opening(rules, self.film_time(clip)) or in_transition(clip, time)
 
     def set_key(self):
-        if self.window.busy or self.window.frame is None:
+        if self.window.jobs.busy or self.window.viewer.frame is None:
             return
         rules, clip, _ = self.current_shot()
         if clip.view == "planet" or (not self.look and self.moving(rules, clip)):
@@ -75,21 +76,21 @@ class CameraTools(QObject):
         if not clip.enabled:
             self.window.status.setText(tr("This part is removed · no keyframe is possible"))
             return
-        camera = shot(self.looking(clip), rules, self.window.time)
-        self.window.remember()
+        time = self.window.viewer.time
+        camera = shot(self.looking(clip), rules, time)
+        self.window.history.remember()
         try:
-            clip = add_key(
-                self.window.project.clips, self.window.time, camera.yaw, camera.pitch, rules.pitch
-            )
+            clip = add_key(self.window.project.clips, time, camera.yaw, camera.pitch, rules.pitch)
         except ValueError as exc:
             self.window.status.setText(str(exc))
             return
         clip.label = CAMERA
         self.look = None
         self.window.show_clips()
-        self.window.show_view()
+        self.window.viewer.select_here()
+        self.window.viewer.show_view()
         count = sum(key.user for key in clip.keyframes)
-        text = tr("Keyframe set at {time}", time=self.window.film_clock(self.window.time))
+        text = tr("Keyframe set at {time}", time=self.window.viewer.film_clock(time))
         if count > 1:
             text += " · " + tr("one move through {count} keyframes", count=count)
         self.window.status.setText(text)
@@ -100,14 +101,14 @@ class CameraTools(QObject):
         shape = Qt.CursorShape.CrossCursor if active else Qt.CursorShape.OpenHandCursor
         self.window.preview.setCursor(shape)
         if self.window.project:
-            self.window.show_view()
+            self.window.viewer.show_view()
 
     def follow(self, x, y):
         """Follow what was clicked in the picture from this moment on."""
-        if self.window.busy or self.window.frame is None:
+        if self.window.jobs.busy or self.window.viewer.frame is None:
             return
         rules, clip, _ = self.current_shot()
-        time = self.window.time
+        time = self.window.viewer.time
         if self.moving(rules, clip):
             self.window.status.setText(tr("Please click the group after the transition"))
             return
@@ -138,41 +139,53 @@ class CameraTools(QObject):
                 for key in keys:
                     share = min(1, (key.time - time) / FOCUS_TURN_SECONDS)
                     key.yaw += offset * (1 - share * share * (3 - 2 * share))
-            self.window.remember()
+            self.window.history.remember()
             zoom = before.zoom if turn else 1.0
             insert(clips, Clip(time, end, FOLLOWED, keys, zoom=zoom, pinned=True))
             self.window.show_clips()
-            self.window.show_view()
-            text = tr("The camera follows the group until {time}", time=self.window.film_clock(end))
+            self.window.viewer.select_here()
+            self.window.viewer.show_view()
+            text = tr(
+                "The camera follows the group until {time}", time=self.window.viewer.film_clock(end)
+            )
             if self.lost > self.measured / 4:
                 text += " · " + tr("it was often hidden, please check")
             self.window.status.setText(text)
-            self.window.play_after_job = True  # show the result right away
+            self.window.jobs.play_after = True  # show the result right away
 
-        self.window.run_job(
+        self.window.jobs.run(
             tr("Following"),
             lambda progress, cancel: follow(
-                source, fps, size, time, end, yaw, progress, cancel, self.window.worker.picture.emit
+                source,
+                fps,
+                size,
+                time,
+                end,
+                yaw,
+                progress,
+                cancel,
+                self.window.jobs.worker.picture.emit,
             ),
             done,
         )
-        self.window.show_view()
+        self.window.viewer.show_view()
 
     def clip_at(self, time):
         return next((c for c in self.window.project.clips if c.start <= time < c.end), None)
 
     def current_shot(self):
         """Rules and clip on screen, and the clip that the export shows before it."""
-        clip = self.clip_at(self.window.time) or Clip(self.window.time, self.window.time + 1, "")
+        time = self.window.viewer.time
+        clip = self.clip_at(time) or Clip(time, time + 1, "")
         earlier = (
             c for c in reversed(self.window.project.clips) if c.enabled and c.start < clip.start
         )
-        fields = self.window.sidebar.fields
+        fields = self.window.panel.fields
         rules = replace(
             self.window.project.rules,
             fov=fields["fov"].value(),
             pitch=fields["pitch"].value(),
-            opening=self.window.sidebar.opening.currentData(),
+            opening=self.window.panel.opening.currentData(),
         )
         previous = next(earlier, None)
         if previous is None:
@@ -181,7 +194,7 @@ class CameraTools(QObject):
 
     def show_tracking(self, time, view, points):
         """Let the user watch how a group is being followed."""
-        if self.window.worker.cancel.is_set():
+        if self.window.jobs.worker.cancel.is_set():
             return
         self.measured += 1
         self.lost += not len(points)
@@ -192,8 +205,17 @@ class CameraTools(QObject):
         view = cv2.resize(view, (width, round(width * 9 / 16)))
         note = tr("Learning the path of the group") if len(points) else tr("The group is hidden")
         points = points / (WIDTH, HEIGHT)
-        self.window.show_picture(view, f"{note} · {self.window.film_clock(time)}", TRACKED, points)
-        self.window.show_position(time)
+        self.window.preview.show_picture(
+            view, f"{note} · {self.window.viewer.film_clock(time)}", TRACKED, points
+        )
+        self.window.viewer.show_position(time)
+
+    def end_tracking(self):
+        """Return from the followed group to the current frame, if one was being followed."""
+        if self.measured or self.target:
+            self.target, self.measured = None, 0
+            self.window.viewer.show_position(self.window.player.position / 1000)
+            self.window.viewer.show_view()
 
     def notes(self, clip):
         """What to paint over the picture: a text and the frame around a group."""
@@ -205,7 +227,7 @@ class CameraTools(QObject):
             return tr("Removed · not in the film"), None
         if clip.label != FOLLOWED or self.look:
             return None, None
-        time = self.window.time
+        time = self.window.viewer.time
         left = f"{max(0, clip.end - time):.0f}"
         note = tr("The camera follows the group · {seconds} s left", seconds=left)
         return note, TRACKED if time - clip.start >= FOCUS_TURN_SECONDS else None

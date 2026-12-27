@@ -1,5 +1,6 @@
 import json
 import math
+from dataclasses import replace
 from itertools import pairwise
 
 import numpy as np
@@ -11,13 +12,27 @@ from orbicut.analysis.planner import plan
 from orbicut.project.editing import (
     add_key,
     film_duration,
+    film_end,
+    film_start,
     film_time,
     insert,
+    jump,
     move_edge,
+    next_chapter,
+    previous_chapter,
     source_time,
     split,
 )
-from orbicut.project.model import REVIEW, UNPLANNED, Clip, Keyframe, Project, Rules, angle_delta
+from orbicut.project.model import (
+    REVIEW,
+    UNPLANNED,
+    Clip,
+    Keyframe,
+    Project,
+    Rules,
+    angle_delta,
+    needs_check,
+)
 from orbicut.project.storage import load_project, save_project
 
 
@@ -166,6 +181,25 @@ def test_keyframes_nearby_link_to_one_smooth_move_without_overshoot():
     Project("x.mp4", 64, 24, Rules(), clips).validate()
 
 
+def test_reviewed_stays_with_the_footage_that_was_reviewed():
+    clips = film()
+    clips[0].reviewed = clips[1].reviewed = True
+    split(clips, 4)
+    assert [c.reviewed for c in clips[:4]] == [True, True, True, False]
+    # A camera move over reviewed clips is reviewed, but not one that takes in another clip.
+    add_key(clips, 9, 50, 0, -12)
+    assert add_key(clips, 15, 80, 0, -12).reviewed
+    joined = add_key(clips, 20, 90, 0, -12)
+    assert (joined.start, joined.end, joined.reviewed) == (8, 24, False)
+
+
+def test_only_undecided_clips_of_the_film_need_a_check():
+    clip = Clip(0, 8, REVIEW)
+    assert needs_check(clip) and not needs_check(replace(clip, label="auto"))
+    for change in ({"enabled": False}, {"pinned": True}, {"reviewed": True}):
+        assert not needs_check(replace(clip, **change))
+
+
 def test_keyframes_do_not_link_over_long_gaps_or_removed_parts():
     clips = film()
     add_key(clips, 2, 50, 0, -12)
@@ -285,3 +319,86 @@ def test_a_moved_cut_is_kept_by_a_new_analysis_unless_nothing_was_planned():
     clips = [Clip(0, 2, UNPLANNED), Clip(2, 4, UNPLANNED)]
     move_edge(clips, 0, True, 3, 10)
     assert not any(c.pinned for c in clips)
+
+
+def film_with_removed_parts():
+    """Removed at both ends and between b and c; the film is 60 s long."""
+    return [
+        Clip(0, 10, "x", enabled=False),
+        Clip(10, 30, "a"),
+        Clip(30, 50, "b"),
+        Clip(50, 80, "y", enabled=False),
+        Clip(80, 90, "z", enabled=False),
+        Clip(90, 110, "c"),
+        Clip(110, 120, "w", enabled=False),
+    ]
+
+
+def test_film_start_and_end_skip_removed_clips():
+    clips = film_with_removed_parts()
+    assert film_start(clips) == 10
+    assert film_end(clips, 25) == pytest.approx(110 - 1 / 25)
+
+
+@pytest.mark.parametrize(
+    "time, seconds, expected",
+    [
+        (15, 30, 45),
+        (35, 30, 105),  # over the removed clips
+        (105, -30, 35),
+        (20, 30, 90),  # exactly where two clips meet: the one that begins there
+        (60, 30, 109.96),  # from inside a removed part it counts from where its neighbours meet
+        (60, -30, 20),
+        (95, 30, 109.96),
+        (15, -30, 10),
+        (5, -30, 10),
+        (115, 30, 109.96),
+    ],
+)
+def test_jump_counts_film_time_and_stops_at_the_ends(time, seconds, expected):
+    assert jump(film_with_removed_parts(), time, seconds, 25) == pytest.approx(expected)
+
+
+def test_jump_never_ends_in_a_removed_clip_because_of_rounding():
+    for first in range(1, 200):
+        start = first / 30
+        cuts = [start + n * 0.1 for n in range(5)]
+        clips = [Clip(a, b, "on") for a, b in pairwise(cuts)]
+        clips += [Clip(cuts[-1], cuts[-1] + 5, "off", enabled=False)]
+        clips += [Clip(cuts[-1] + 5, cuts[-1] + 9, "on")]
+        assert jump(clips, start, 0.4, 30) == pytest.approx(cuts[-1] + 5)
+
+
+@pytest.mark.parametrize(
+    "time, previous, following",
+    [
+        (5, 10, 10),  # in the removed beginning
+        (10.5, 10, 30),
+        (25, 10, 30),
+        (30, 10, 90),
+        (31, 10, 90),  # not more than a second into the clip
+        (31.1, 30, 90),
+        (60, 30, 90),  # in a removed part
+        (89.999, 30, None),  # the start of a clip, rounded down to milliseconds
+        (90.5, 30, None),
+        (100, 90, None),
+        (115, 90, None),
+    ],
+)
+def test_chapters_are_the_clips_of_the_film(time, previous, following):
+    clips = film_with_removed_parts()
+    assert previous_chapter(clips, time) == previous
+    assert next_chapter(clips, time) == following
+
+
+def test_chapters_shorter_than_a_second_are_not_skipped():
+    clips = [Clip(0, 0.5, "a"), Clip(0.5, 0.9, "b"), Clip(0.9, 5, "c")]
+    assert previous_chapter(clips, 1) == 0.5
+    assert previous_chapter(clips, 0.6) == 0
+
+
+def test_there_is_nowhere_to_go_when_every_clip_is_removed():
+    for clips in ([], [Clip(0, 5, "x", enabled=False)]):
+        assert film_start(clips) is None and film_end(clips, 25) is None
+        assert jump(clips, 2, 30, 25) is None and jump(clips, 2, -30, 25) is None
+        assert previous_chapter(clips, 2) is None and next_chapter(clips, 2) is None

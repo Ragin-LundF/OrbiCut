@@ -40,7 +40,8 @@ class Recovery(QObject):
             self.path.parent.mkdir(parents=True, exist_ok=True)
             save_project(replace(project, rules=rules), self.path)
         except (ValueError, OSError) as exc:
-            self.window.status.setText(tr("Automatic backup failed: {error}", error=exc))
+            text = tr("Automatic backup failed: {error}", error=exc)
+            self.window.status.setText(text, stay=True)
 
     def start(self, path):
         """Offer what a crash left behind, then keep unsaved work at ``path``."""
@@ -55,7 +56,7 @@ class Recovery(QObject):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 path.unlink()
-            elif not self.window.open_project(path):
+            elif not self.window.files.open_project(path):
                 # For example the drive with the video is missing: keep the work for later.
                 kept = path.with_name(strftime("unsaved-%Y%m%d-%H%M%S.orbicut.json"))
                 path.replace(kept)

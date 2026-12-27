@@ -8,7 +8,8 @@ import pytest
 
 from orbicut.analysis.analyze import analyze
 from orbicut.analysis.motion import BINS, Motion, salience
-from orbicut.analysis.planner import plan, quiet_start
+from orbicut.analysis.planner import _best_shot, empty_parts, plan, quiet_start
+from orbicut.analysis.street import HEIGHT, WIDTH
 from orbicut.analysis.walking import DIRECTIONS, find_front, front_weight
 from orbicut.project.model import REVIEW, Rules, angle_delta
 
@@ -102,6 +103,59 @@ def test_empty_street_keeps_direction_and_asks_for_review():
     clips = plan(motion, 24, Rules())
     assert [c.label == REVIEW for c in clips] == [False, True, True]
     assert clips[2].yaw_at(20) == pytest.approx(clips[0].yaw_at(8))
+
+
+def parade(gaps, standing=(), seconds=600):
+    """People hide a third of the street and move, except in the gaps; some only stand still."""
+    motion = moving([], seconds)
+    motion.ground = np.full((seconds, HEIGHT, WIDTH), 90, np.uint8)
+    for second in range(seconds):
+        if any(a <= second < b for a, b in gaps):
+            continue
+        place = 40 * (second // 7 % 12)  # nobody stays, or they would belong to the street
+        motion.ground[second].T[np.arange(place, place + 200) % WIDTH] = 200
+        if not any(a <= second < b for a, b in standing):
+            motion.activity[second, np.arange(place, place + 200) % WIDTH * BINS // WIDTH] = 0.3
+    return motion
+
+
+def test_only_long_empty_stretches_are_left_out_not_people_who_stand_still():
+    motion = parade(gaps=[(200, 230), (400, 407)], standing=[(300, 330)])
+    ((start, end),) = empty_parts(motion, Rules())
+    assert 200 <= start <= 205 and 222 <= end <= 230
+    motion.ground = None
+    assert empty_parts(motion, Rules()) == []
+
+
+def test_empty_stretches_become_removed_clips_without_gaps():
+    clips = plan(moving([lambda s: 80], 60), 60, Rules(), [(20, 33)])
+    assert [(c.start, c.end) for c in clips if not c.enabled] == [(20, 33)]
+    assert clips[0].start == 0 and clips[-1].end == 60
+    assert all(a.end == b.start for a, b in zip(clips, clips[1:], strict=False))
+
+
+def test_a_pan_does_not_end_where_nothing_happens():
+    # A strong group walks away and is gone, while something goes on where it started.
+    ease, start = np.linspace(0, 1, 16), BINS // 2
+    in_view = np.zeros((16, BINS))
+    in_view[:, start - 3 : start + 4] = 0.35
+    for sample in range(10):
+        place = start + round(ease[sample] * 60 * BINS / 360)
+        in_view[sample, place - 3 : place + 4] = 1
+    _, _, pan = _best_shot(in_view, ease, 60, np.arange(BINS) == start)
+    assert abs(pan) < 10
+
+
+def test_a_direction_where_usually_nothing_happens_needs_more_movement():
+    seconds, gap = 700, slice(300, 320)
+    motion = moving([lambda s: 0], seconds)
+    motion.activity[::2] = 0  # a group that never pauses would count as background
+    motion.activity[gap] = 0
+    motion.activity[gap] += moving([lambda s: -160], 20, 0.24).activity
+    motion.activity[gap] += moving([lambda s: 0], 20, 0.18).activity
+    clips = plan(motion, seconds, Rules(planet_every_seconds=0))
+    clip = next(c for c in clips if c.start <= 308 < c.end)
+    assert abs(angle_delta(clip.yaw_at(308), 0)) < 20
 
 
 def test_permanent_and_global_movement_is_not_salient():
