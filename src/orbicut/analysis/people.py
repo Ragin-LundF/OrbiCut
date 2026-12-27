@@ -1,40 +1,17 @@
-"""CPU local inference and equirectangular camera geometry. No network access."""
+"""Local person detection (HOG), the measured baseline of ``orbicut evaluate``."""
 
 import math
+from typing import Protocol
 
 import cv2
 import numpy as np
 
-from faschingcut.domain import angle_delta
+from orbicut.camera.projection import perspective
+from orbicut.project.model import angle_delta
 
 
-def perspective(
-    frame: np.ndarray,
-    yaw: float = 0.0,
-    fov: float = 90.0,
-    width: int = 640,
-    height: int = 360,
-) -> np.ndarray:
-    # Pixel centers, camera looks along +Z; positive yaw looks right.
-    x = (2 * (np.arange(width) + 0.5) / width - 1) * math.tan(math.radians(fov / 2))
-    y = (
-        (2 * (np.arange(height) + 0.5) / height - 1)
-        * math.tan(math.radians(fov / 2))
-        * height
-        / width
-    )
-    xx, yy = np.meshgrid(x, y)
-    theta = np.arctan2(xx, 1) + math.radians(yaw)
-    phi = np.arctan2(yy, np.sqrt(xx * xx + 1))
-    map_x = ((theta / (2 * math.pi) + 0.5) % 1) * frame.shape[1]
-    map_y = np.clip((phi / math.pi + 0.5) * frame.shape[0], 0, frame.shape[0] - 1)
-    return cv2.remap(
-        frame,
-        map_x.astype("float32"),
-        map_y.astype("float32"),
-        cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_WRAP,
-    )
+class Detector(Protocol):
+    def detect(self, frame: np.ndarray) -> list[float]: ...
 
 
 def group_angles(angles: list[float], gap: float) -> list[list[float]]:

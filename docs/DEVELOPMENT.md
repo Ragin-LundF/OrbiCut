@@ -1,39 +1,51 @@
-# Entwicklung und Zusammenarbeit
+# Development
 
-## Lokales Setup
+## Setup
 
-Siehe README. Bestehende `.idea` und `.venv` bleiben lokal und unverändert. Interpreter
-für dieses Projekt: `.venv312/bin/python`. Systemabhängigkeiten: ffmpeg und ffprobe.
-Kein Remote konfiguriert; keine Zugangsdaten notwendig. Das initiale Repository liegt
-direkt im FaschingCut-Ordner, getrennt vom Codex-Chat-Arbeitsbereich.
+Python 3.12, FFmpeg and ffprobe on `PATH`. Install as in the [README](../README.md); the
+environment is `.venv312`. To update dependencies deliberately:
+`python -m pip install -e '.[dev]'`, run the checks and renew `requirements-lock.txt`.
+In a new Git worktree create its own environment and check which source is imported:
 
-## Arbeitsablauf für Codex/Claude
+```bash
+.venv312/bin/python -c "import orbicut; print(orbicut.__file__)"
+```
 
-1. `git status --short`, AGENTS.md, HANDOVER.md und TASKS.md lesen.
-2. Einen Task als DOING übernehmen; bei paralleler menschlicher Arbeit Dateien abstimmen.
-3. Kleine, fachlich begrenzte Änderungen; neue Entscheidungen als ADR.
-4. `.venv312/bin/pytest` und `.venv312/bin/ruff check .` ausführen.
-5. Bei GUI-/Medienänderungen zusätzlich relevante Integration und manuelle Sichtprüfung.
-6. Task und Übergabe mit Ergebnis, Limitierungen und nächstem Schritt aktualisieren.
+## Checks
 
-Branchvorschlag: `feat/T020-tracking`, `fix/export-audio-sync`. Keine automatischen
-Commits oder Pushes bei Folgeaufgaben ohne Auftrag. Gemeinsame Dokumentation bleibt
-im Repo; Chatverlauf ist kein erforderlicher Wissensspeicher.
+```bash
+.venv312/bin/pytest -q
+.venv312/bin/ruff check .
+.venv312/bin/ruff format --check .
+.venv312/bin/python -m pip check
+```
 
-## Profile und Daten
+## What the tests prove, and what not
 
-`config/parade.json` ist ein versioniertes Defaultprofil; CLI `--rules` akzeptiert
-dieselben Felder wie Rules. Eingaben in `media/`, lokale Modelle in `models/`, Ergebnisse
-in `runs/` ablegen; alles gitignoriert. Modellwahl noch offen: vor Aufnahme in den
-Workflow Quelle/Lizenz/Hash und Testbericht dokumentieren. Trainingsdaten nicht einchecken.
-Repository enthält keine offenen Modellgewichte außer der Abhängigkeit OpenCV mit HOG.
+Covered: rules and project validation, schema migration and relinking; projection geometry and
+the seam; shot planning, speed limit and rotation compensation; transitions and tiny planets;
+tracking and playback; GUI states offscreen; export size, frame count, duration, sound and
+destination protection; cancellation at every stage without leftover processes or files;
+evaluation metrics on synthetic input.
 
-## Fehlerdiagnose
+Not covered: detection or group quality on real footage, long-form or perceptual A/V sync,
+variable frame rate, full-length sources, native dialogs and keyboard behavior, preview speed
+on your machine, Windows and Linux. Audio tests use synthetic tracks. Offscreen GUI tests are
+not native desktop acceptance. Keep synthetic tests and real-data quality claims apart, and
+report skipped checks.
 
-- Import fehlschlägt: 2:1, Codec und Metadaten mit `ffprobe datei.mp4` prüfen.
-- Falsche Python-Version: `.venv312/bin/python --version`; nicht `.venv` verwenden.
-- Kein FFmpeg: PATH und `ffmpeg -version` kontrollieren.
-- Keine Personen: HOG-Baseline begrenzt; manuell Blickrichtung setzen und T010 bearbeiten.
-- Projekt nach Verschieben nicht lesbar: source-Pfad im JSON anpassen (Relink folgt).
-- Exportziel existiert: neuen Namen wählen; absichtlicher Überschreibschutz.
-- Analyse/Export läuft: derzeit Abschluss abwarten; T013 ergänzt sicheren Abbruch.
+## Contributing
+
+- Read [AGENTS.md](../AGENTS.md); its rules apply to people and agents.
+- Keep changes focused, add tests for changed behavior, run all checks.
+- UI text goes through `i18n/`, in English with a German translation.
+- Changed stored data needs a versioned, tested migration
+  ([Project format](PROJECT_FORMAT.md)).
+- Describe significant design choices in [Architecture](ARCHITECTURE.md) and behavior changes in the
+  [Changelog](../CHANGELOG.md).
+
+## Local data
+
+Use `media/` for inputs, `models/` for explicit local weights and `runs/` for results; all are
+ignored by Git. A new model needs source, version, license, checksum and an evaluation before
+it is adopted. Nothing is downloaded or uploaded automatically.

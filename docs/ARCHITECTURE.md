@@ -1,79 +1,86 @@
-# Architektur
+# Architecture
 
-## Prinzip
-
-Ein modularer Desktop-Monolith: CLI und PySide6-UI benutzen dieselben Python-Services.
-Kein Server, keine Cloud, kein Pluginframework im ersten Prototyp.
+A modular Python desktop application. The command line and the PySide6 GUI call the same
+services. There is no server, cloud pipeline, database or plugin framework.
 
 ```mermaid
 flowchart LR
-  UI[PySide6 GUI] --> Domain[Project / Rules / Clip / Keyframe]
-  CLI[CLI] --> Analyze[Analyse-Service]
-  UI --> Analyze
-  Analyze --> CV[OpenCV Decode und lokale HOG-Inferenz]
-  Analyze --> Plan[Winkelgruppen / Kamera / Schnittplan]
-  Plan --> Domain
-  Domain --> JSON[Lokales Projekt-JSON]
-  UI --> Export[Export-Service]
-  CLI --> Export
-  Export --> Projection[OpenCV 360-Perspektive]
-  Projection --> FFmpeg[FFmpeg Video / Audio / Concat]
+  GUI[gui] --> Project[project]
+  CLI[cli] --> Analysis[analysis]
+  GUI --> Analysis
+  Analysis --> Project
+  GUI --> Media[media]
+  CLI --> Media
+  Analysis --> Media
+  Media --> Camera[camera]
+  GUI --> Camera
+  Camera --> Project
+  Media --> FFmpeg[FFmpeg / ffprobe]
 ```
 
-## Module und Zuständigkeiten
+The diagram shows the main dependencies.
 
-| Datei | Verantwortung |
+## Layout under `src/orbicut/`
+
+| Path | Responsibility |
 |---|---|
-| domain.py | Validierte, serialisierbare Regeln/Clips, Winkelinterpolation, Speichern/Laden |
-| vision.py | Equirectangular → perspektivische Projektion, lokale HOG-Inferenz, Kreisgruppen |
-| pipeline.py | Metadaten prüfen, zeitlich samplen, Zielwahl, glätten, segmentieren |
-| export.py | Dynamische Kamera rendern, FFmpeg-Encoding, Audio-Trim, Concat, atomare Zielerstellung |
-| gui.py | Vorschau/Timeline/Regelformular, Benutzeraktionen und Hintergrundjobs |
-| cli.py | Automatisierbarer Einstieg ohne GUI-Abhängigkeit bei Analyse/Export |
-| demo.py | Synthetisches Testmaterial erzeugen |
+| `cli.py`, `demo.py` | Command line entry points; synthetic panorama |
+| `i18n/` | Translation; English source text is the key, `de.py` holds German |
+| `project/model.py` | `Rules`, `Keyframe`, `Clip`, `Project` and validation |
+| `project/editing.py` | Split, insert, move an edge, add keyframe |
+| `project/storage.py` | Save and load JSON, migrations |
+| `camera/projection.py` | Equirectangular geometry |
+| `camera/shots.py` | Virtual camera, transitions, tiny planet, render |
+| `media/ffmpeg.py` | Cancellable subprocess |
+| `media/source.py` | Probe and source checks |
+| `media/streaming.py` | Picture and sound decoding for the preview |
+| `media/export.py` | Render, encode, join, sound, publish |
+| `analysis/` | `motion`, `planner`, `analyze`, `tracking`, `evaluation`; `people` is the HOG baseline used only by `evaluate` |
+| `gui/` | `app` (startup), `window` (ties everything together), `player` (playback with sound clock), `camera_tools` (drag, keyframes, follow a group), `sidebar`, `clip_table`, `widgets` (preview, timeline), `recovery` (automatic backup), `worker` (background jobs), `texts` (live language switch), `theme` |
 
-## Koordinaten und Zeit
+The `project` package is independent of Qt, OpenCV and FFmpeg. Rules example:
+`config/default.json`.
 
-Panorama u=0.5 entspricht yaw=0°, rechts ist positiv, Wrap bei ±180°. Vertikal
-v=0.5 ist Horizont, unten positiv. Kamera aktuell pitch=roll=0, perspektivisches
-FOV horizontal; vertikales Sichtfeld folgt dem Seitenverhältnis. Keyframe-Yaw
-darf außerhalb ±180° liegen, um kontinuierliche Bewegungen abzubilden.
-Interpolation nutzt den kürzesten Kreisbogen. Export und Vorschau verwenden dieselbe Projektion.
-Quellzeiten in Sekunden; Exportfps entspricht nomineller Quellfps. VFR bleibt ein Risiko.
+## Coordinates and time
 
-## Analyseablauf
+Panorama u = 0.5 is yaw 0; positive yaw turns right; the seam is at ±180 degrees. v = 0.5 is
+the horizon and v grows downwards. Pitch is positive upwards, roll is zero. The field of view
+is horizontal; the vertical one follows the output aspect ratio. Yaw may be unwrapped and is
+interpolated along the shortest arc. All project times are source seconds. Output uses the
+source frame rate. Clip boundaries snap to the source frame grid.
 
-1. Videoformat und positive Metadaten prüfen; kein implizites Stitching.
-2. Alle sample_seconds einen Frame lesen; vier überlappende 100°-Perspektiven erzeugen.
-3. OpenCV-HOG/SVM erkennt Personenrechtecke; Zentren werden in Yaw umgerechnet.
-4. Nahe Winkeltreffer innerhalb 5° werden dedupliziert (kann dicht stehende Menschen verschmelzen).
-5. Zirkuläre Zusammenhangskomponenten gruppieren nach Winkelabstand. Größte Gruppe
-   gewinnt; bei Gleichstand die räumlich kontinuierlichere. Kettengruppen sind möglich.
-6. Kamera glätten: yaw += α * shortest_delta(target, yaw). Bei fehlenden Treffern halten.
-7. Begrenzte Zeitfenster erzeugen; keine semantische Gruppenzuordnung oder Szenenwechselerkennung.
+## Analysis pipeline
 
-Detektor ist injizierbar (Objekt mit detect(frame) → list[Yaw]). Spätere Modelle
-sollten Detection-DTOs mit Box/Klasse/Confidence und Modellmanifest liefern; das ist
-eine geplante Schnittstellenerweiterung, noch kein vorhandenes Framework.
+1. Check the file and require stitched 2:1 input.
+2. Stream 960x480 gray samples from FFmpeg. With keyframes at most about 2 s apart only those
+   are read; otherwise the whole video is decoded.
+3. Estimate panorama rotation from the skyline and align samples to fixed scene directions.
+4. Measure salient movement per direction against a median background.
+5. Plan one calm shot per time window, with cuts, close-ups, transitions and tiny planets,
+   and write keyframes. Windows without enough movement are marked for review.
 
-## Export und Fehler
+A new analysis puts the user's pinned clips back over their ranges.
 
-Jeder aktive Clip wird streamingweise perspektivisch gerendert und an FFmpeg per
-rawvideo-Pipe geschickt. FFmpeg trimmt die erste optionale Originaltonspur und codiert
-H.264/AAC. Temporäre Clips werden zusammengefügt. Endergebnis wird per Hardlink im
-gleichen Dateisystem exklusiv angelegt; vorhandene Ziele werden nicht überschrieben.
-Temporärdaten werden bei Erfolg und Fehler entfernt. Ausreichend freier Speicher nötig.
-Für jedes Segment erfolgt Audio-Neucodierung; AAC-Padding kann an Segmentgrenzen wirken.
-MVP braucht langfristig eine durchgehende Sample-/PTS-basierte Exportpipeline.
+## Preview
 
-Domainvalidierung lehnt unbekannte Versionen, nichtendliche Werte, überlappende Clips
-und ungültige Keyframe-Zeiten ab. UI zeigt Fehler an; CLI liefert Exitcode 1 für
-erwartete Eingabe-/Dateifehler. Jobfehler gelangen über Qt-Signale zum Hauptthread.
-Während Jobs sind mutierende Bedienelemente gesperrt; Abbrechen folgt in M1.
+FFmpeg decodes picture (reduced size) and sound continuously into bounded queues. The picture
+follows the sound clock and skips late frames. Stills after seeking are read in the background.
+Preview and export share the renderer in `camera/`.
 
-## Erweiterung ohne Neuentwurf
+## Export pipeline
 
-M1: reale Testdaten, Detection-/Track-/Group-DTOs, Modellmanifest und stabile IDs.
-M2: ereignisbasierter Regelplaner und winkelgeschwindigkeitsbegrenzte Kamera mit Pitch.
-M3: editierbare Timelinekommandos, Undo, Proxycache und Jobs mit Abbruchtoken.
-UI kennt dabei weiter nur Fachobjekte und Services. Keine Modelldownloads im UI-Code.
+Each enabled clip is decoded in order, rendered by several threads and piped as raw video into
+FFmpeg (H.264). The segments are joined while one continuous sound stream, cut to the sample
+count of the pictures, is encoded to AAC. The finished file is published with an
+exclusive hard link in the destination folder, so existing files and the source are never
+overwritten. Temporary folders are removed on success, failure and cancellation. Publication
+therefore needs a file system with hard links.
+
+## Threading and failures
+
+Analysis, export, following and preview decoding run in worker threads; results, errors and
+progress reach the UI as Qt signals. Controls that change data are disabled during jobs.
+Services take a `threading.Event` for cancellation and a percent callback; a watcher
+thread kills FFmpeg on cancellation. Closing the window cancels first and closes after cleanup.
+Expected input and process errors are shown in the GUI and give a failing exit code on the
+command line.

@@ -1,85 +1,74 @@
-# FaschingCut
+# Orbicut
 
-Lokaler Python-3.12-Prototyp für KI-gestützte 360°-Videobearbeitung, zuerst für einen
-Faschingsumzug. Codex und Claude Code arbeiten mit denselben versionierten Vorgaben.
+A local desktop editor that turns long 360-degree recordings into flat videos. Orbicut looks
+for movement, proposes calm camera shots and cuts, and lets you correct them before you export.
+A carnival parade was the first use case; the editor works for any stitched 360 footage with a
+roughly stationary camera.
 
-## Start auf diesem Rechner
+Everything runs on your computer: no cloud, no upload, no telemetry. The source video is never
+modified.
 
-```bash
-cd /Users/ragin/PycharmProjects/FaschingCut
-source .venv312/bin/activate
-faschingcut gui
-```
+## Highlights
 
-Die zuvor vorhandene `.venv` mit Python 3.15 wurde erhalten. In PyCharm bitte
-`.venv312/bin/python` als Projektinterpreter auswählen. FFmpeg und ffprobe müssen im PATH liegen.
+- Automatic edit: movement analysis, smooth pans, cuts, close-ups, transitions, tiny planets.
+- Direct the camera yourself: drag the picture, set keyframes, or click a group to follow it.
+- Preview with original sound, graphical timeline, remove unwanted parts, undo.
+- MP4 export (H.264/AAC) in 720p, 1080p or 4K; cancellable, with progress.
+- English user interface, switchable to German.
+- GUI and command line.
 
-## Neuinstallation
+## Requirements
 
-Python 3.12 und FFmpeg vorab installieren; die Anwendung lädt zur Laufzeit nichts herunter.
+- Python 3.12
+- FFmpeg and ffprobe on `PATH`
+- A stitched 2:1 equirectangular video (MP4, MOV, MKV or AVI)
+
+## Install
 
 ```bash
 python3.12 -m venv .venv312
 source .venv312/bin/activate
 python -m pip install -r requirements-lock.txt
 python -m pip install --no-deps -e .
-pytest
-ruff check .
 ```
 
-`requirements-lock.txt` hält den getesteten Stand fest (macOS ARM64, Python 3.12).
-Andere Plattformen benötigen verfügbare kompatible Wheels und eigene Validierung.
-Für bewusstes Aktualisieren: `python -m pip install -e '.[dev]'`, prüfen und Lockfile erneuern.
+The pinned versions were tested on macOS (Apple silicon). Other platforms are not validated.
 
-## Prototyp ausprobieren
+## Quick start
+
+```bash
+orbicut gui
+```
+
+Open a video, press **Analyze**, check the clips, then **Export MP4**.
+
+To try the workflow without footage, on the command line:
 
 ```bash
 mkdir -p runs
-faschingcut demo runs/demo.mp4
-faschingcut analyze runs/demo.mp4 runs/demo.fc.json --rules config/parade.json
-faschingcut export runs/demo.fc.json runs/demo-cut.mp4
+orbicut demo runs/demo.mp4
+orbicut analyze runs/demo.mp4 runs/demo.orbicut.json --rules config/default.json
+orbicut export runs/demo.orbicut.json runs/demo-cut.mp4 --size 1080p
 ```
 
-Die Demo enthält gezeichnete Figuren und keinen Ton. Sie prüft den Arbeitsablauf,
-keine reale Erkennungsqualität. HOG muss diese Figuren nicht erkennen: dann bleiben
-Clips mit dem Hinweis „Manuell prüfen“ und Blickrichtung 0° erhalten.
+The demo is synthetic and silent. It shows the workflow, not the quality on real footage.
 
-In der GUI: gestitchtes 2:1-Video öffnen, Regeln einstellen, analysieren, Timeline
-anklicken, Export-Häkchen setzen, optional pro Clip eine feste Blickrichtung anwenden,
-Projekt speichern und MP4 exportieren. Regeländerungen an Schnittlängen und Erkennung
-benötigen eine neue Analyse. FOV wirkt unmittelbar im nächsten Vorschau-/Exportaufruf.
-Die Vorschau zeigt die Quell-Timeline einschließlich deaktivierter Clips, ohne Ton.
+## Documentation
 
-## Bereits vorhanden
+- [User guide](docs/USER_GUIDE.md)
+- [Features and limits](docs/FEATURES.md)
+- [Project format and rules](docs/PROJECT_FORMAT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development](docs/DEVELOPMENT.md)
+- [Evaluation](docs/EVALUATION.md)
+- [Changelog](CHANGELOG.md)
 
-- Lokale HOG/SVM-Personenerkennung in vier überlappenden Perspektiven.
-- Winkelbasierte Gruppenvorschläge über die 360°-Naht hinweg; keine semantische Gruppenidentität.
-- Geglättete horizontale virtuelle Kamera und interpolierte Keyframes.
-- Konfigurierbare Analysefrequenz, räumliche Gruppendistanz, Clipdauer, FOV und Glättung.
-- Grafische Timeline, Vorschauwiedergabe, Clip-Aktivierung und manuelle Blickrichtung.
-- Versioniertes JSON-Projekt, CLI und MP4-Export (1280×720, H.264, optionaler Originalton/AAC).
-- Verarbeitung und Export im Hintergrundthread; Quellen bleiben unverändert.
+## Limits
 
-## Grenzen und nächster Schritt
+Orbicut does not recognize who or what a group is. It assumes a roughly stationary camera and a
+mostly level panorama. There is no raw fisheye stitching, no HDR or 10-bit workflow, and the
+output is a flat video without 360 metadata. See [Features and limits](docs/FEATURES.md).
 
-Noch keine semantische Umzugsgruppenerkennung, stabilen Personen-IDs, Pitch-/Zoom-Tracks,
-Schnittpunktverschiebung per Drag-and-drop, Undo/Redo, Proxy- oder GPU-Pipeline.
-Die automatische Segmentierung verwendet Zeitfenster und keine erkannten Gruppenwechsel.
-HOG ist eine CPU-Baseline mit begrenzter Genauigkeit bei Kostümen und Verdeckungen.
-Minimumdauer ist ein weiches Ziel, Maximumdauer eine harte Grenze; sehr kurze Quellen
-oder unmögliche Min/Max-Kombinationen können kürzere Clips ergeben.
-OpenCV-Seeking ist bei VFR und Long-GOP-Material nicht framegenau garantiert.
-Kein Raw-Dual-Fisheye-Stitching, HDR/10-Bit-Workflow oder 360°-Metadatenexport.
-Die Ausgabe ist ein flaches 16:9-Video. Erstes MVP-Gate: echte Paradeclips annotieren
-und Erkennung/Tracking messen, bevor automatische Schnitte als verlässlich gelten.
+## License
 
-## Gemeinsamer Einstieg für Agenten
-
-1. [AGENTS.md](AGENTS.md) und [Status/Handover](docs/HANDOVER.md) lesen.
-2. [Anforderungen](docs/REQUIREMENTS.md), [Architektur](docs/ARCHITECTURE.md) und
-   [Aufgaben](docs/TASKS.md) prüfen.
-3. Aufgabe mit Owner übernehmen, fokussiert implementieren und prüfen.
-4. Status, Entscheidungen, Tests und nächsten Schritt vor Übergabe aktualisieren.
-
-Weitere Dokumente: [Roadmap](docs/ROADMAP.md), [Entscheidungen](docs/DECISIONS.md),
-[Entwicklung](docs/DEVELOPMENT.md), [Testplan](docs/TESTING.md), [Changelog](CHANGELOG.md).
+[MIT](LICENSE)

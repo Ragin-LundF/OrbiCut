@@ -1,0 +1,11 @@
+{
+  "sample_seconds": 1.0,
+  "min_clip_seconds": 2.0,
+  "max_clip_seconds": 8.0,
+  "group_gap_degrees": 25.0,
+  "max_pan_speed": 6.0,
+  "fov": 75.0,
+  "pitch": -12.0,
+  "max_shot_seconds": 24.0,
+  "planet_every_seconds": 300.0
+}

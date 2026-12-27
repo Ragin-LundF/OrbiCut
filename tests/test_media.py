@@ -4,37 +4,31 @@ import shutil
 import subprocess
 
 import cv2
+import numpy as np
 import pytest
 
-from faschingcut.demo import create_demo
-from faschingcut.domain import Clip, Keyframe, Project, Rules
-from faschingcut.export import export
-from faschingcut.pipeline import analyze, probe
-from faschingcut.vision import PeopleDetector
+from orbicut.analysis.motion import BINS, Motion
+from orbicut.analysis.people import PeopleDetector
+from orbicut.analysis.planner import plan
+from orbicut.demo import create_demo
+from orbicut.media.export import export
+from orbicut.media.source import probe
+from orbicut.project.model import Clip, Keyframe, Project, Rules
 
 
-class FixedDetector:
-    def detect(self, frame):
-        return [30, 35, 40]
-
-
-def test_analyze_local_video_and_real_hog(tmp_path):
+def test_real_hog_runs_locally(tmp_path):
     source = tmp_path / "demo.mp4"
-    create_demo(source, seconds=2, fps=6)
-    project = analyze(source, Rules(sample_seconds=0.5), detector=FixedDetector())
-    project.validate()
-    assert project.duration == pytest.approx(2)
-    assert project.clips[0].keyframes[-1].yaw > project.clips[0].keyframes[0].yaw
-    # Real local model executes; no accuracy claim on drawn figures.
+    create_demo(source, seconds=1, fps=6)
     cap = cv2.VideoCapture(str(source))
     ok, frame = cap.read()
     cap.release()
     assert ok
+    # No accuracy claim on drawn figures.
     assert isinstance(PeopleDetector().detect(frame), list)
 
 
 def test_bad_input_rejected(tmp_path):
-    with pytest.raises(ValueError, match="gelesen"):
+    with pytest.raises(ValueError, match="cannot be read"):
         probe(tmp_path / "missing.mp4")
 
 
@@ -106,16 +100,37 @@ def test_export_selected_clips_and_audio(tmp_path, audio):
     assert ok and ok_second
     assert not (first == second).all()
     assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
-    with pytest.raises(ValueError, match="existiert"):
+    with pytest.raises(ValueError, match="already exists"):
         export(project, target)
-    with pytest.raises(ValueError, match="Quellvideo"):
+    with pytest.raises(ValueError, match="source video"):
         export(project, source)
-    assert not list(tmp_path.glob("faschingcut-*"))
+    assert not list(tmp_path.glob("orbicut-*"))
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="FFmpeg required")
+def test_boundaries_between_frames_neither_repeat_nor_skip_frames(tmp_path):
+    source = tmp_path / "odd.mp4"
+    writer = cv2.VideoWriter(str(source), cv2.VideoWriter_fourcc(*"mp4v"), 12, (256, 128))
+    for value in range(25):
+        writer.write(np.full((128, 256, 3), value * 10, np.uint8))
+    writer.release()
+    duration, fps = probe(source)
+    rules = Rules(min_clip_seconds=1, max_clip_seconds=2)
+    clips = plan(Motion(1.0, np.zeros(3), np.zeros((3, BINS))), duration, rules)
+    assert clips[0].end * fps == pytest.approx(12.5)
+    target = tmp_path / "cut.mp4"
+    export(Project(str(source), duration, fps, rules, clips), target, 64, 36)
+    cap = cv2.VideoCapture(str(target))
+    shades = []
+    while (result := cap.read())[0]:
+        shades.append(round(result[1].mean() / 10))
+    cap.release()
+    assert shades == list(range(25))
 
 
 def test_export_requires_active_clips(tmp_path):
     project = Project("missing.mp4", 1, 12, Rules(), [Clip(0, 1, "a", enabled=False)])
-    with pytest.raises(ValueError, match="aktiven"):
+    with pytest.raises(ValueError, match="active"):
         export(project, tmp_path / "cut.mp4")
 
 
@@ -126,7 +141,35 @@ def test_failed_render_leaves_no_output(tmp_path):
     # Project metadata falsely claims a longer source: fail midway through rendering.
     project = Project(str(source), 2, 6, Rules(), [Clip(0, 2, "bad", [Keyframe(0, 0)])])
     target = tmp_path / "result.mp4"
-    with pytest.raises(ValueError, match="endet"):
+    with pytest.raises(ValueError, match="ends"):
         export(project, target, 160, 90)
     assert not target.exists()
-    assert not list(tmp_path.glob("faschingcut-*"))
+    assert not list(tmp_path.glob("orbicut-*"))
+
+
+def test_sound_runs_through_adjacent_clips_and_stays_in_sync(tmp_path):
+    source, target = tmp_path / "tone.mp4", tmp_path / "cut.mp4"
+    # A steady tone, and at 9 s a loud one that shows whether sound and picture drifted apart.
+    tone = "0.2*sin(2*PI*220*t)+if(gte(t,9),0.6*sin(2*PI*3000*t),0)"
+    args = ["-f", "lavfi", "-i", "color=gray:s=320x160:r=24:d=10"]
+    args += ["-f", "lavfi", "-i", f"aevalsrc='{tone}':s=48000:d=10", "-c:a", "aac"]
+    subprocess.run(["ffmpeg", "-v", "error", *args, str(source)], check=True)
+    # Boundaries between frames, and one removed second.
+    edges = [n * 0.37 for n in range(28)]
+    clips = [Clip(a, b, "") for a, b in zip(edges, edges[1:], strict=False)]
+    removed = clips[5]
+    removed.enabled = False
+    export(Project(str(source), 10, 24, Rules(), clips), target, 320, 180)
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", target, "-ac", "1", "-ar", "48000", "-f", "s16le", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    sound = np.abs(np.frombuffer(raw, "<i2").astype(int))
+    onset = np.argmax(sound > 16000) / 48000
+    gone = (round(removed.end * 24) - round(removed.start * 24)) / 24
+    assert abs(onset - (9 - gone)) < 0.005
+    # 5 ms pieces; only the fades around the removed part may be quiet.
+    pieces = sound[: 48000 * 9 // 240 * 240].reshape(-1, 240).max(axis=1)[4:-4]
+    quiet = np.flatnonzero(pieces < 4000) * 0.005
+    assert len(quiet) <= 4 and all(abs(quiet + 0.02 - removed.start) < 0.05)

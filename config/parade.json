@@ -1,8 +1,0 @@
-{
-  "sample_seconds": 1.0,
-  "min_clip_seconds": 2.0,
-  "max_clip_seconds": 8.0,
-  "group_gap_degrees": 25.0,
-  "smoothing": 0.35,
-  "fov": 90.0
-}
