@@ -222,8 +222,8 @@ def test_people_who_leave_count_less_also_across_the_seam(start, way):
     weights = front_weight(*street(start, 150, way))
     arriving, leaving = (start + 20, start + 130)[::way]
     assert weight_at(weights, arriving) == 1
-    assert weight_at(weights, leaving) == pytest.approx(0.35)
-    assert weight_at(weights, start + 250) == 1  # nothing is known about the other side
+    assert weight_at(weights, leaving) == pytest.approx(0.1)
+    assert weight_at(weights, start + 250) == pytest.approx(0.1)  # behind the camera
 
 
 def test_without_a_common_way_nothing_is_preferred():
@@ -243,6 +243,14 @@ def test_planner_prefers_the_side_where_groups_arrive():
     assert all(c.yaw_at(c.start) > 0 for c in plan(motion, 48, rules))
     motion.front = front_weight(*street(-90, 220, 1))
     assert all(c.yaw_at(c.start) < 0 for c in plan(motion, 48, rules))
+
+
+def test_planner_stays_on_the_street_when_much_moves_behind_the_camera():
+    motion = moving([lambda s: -60, lambda s: 170], count=48)
+    motion.activity[:, BINS * 3 // 4 :] *= 1.5
+    motion.front = front_weight(*street(-90, 150, 1))
+    clips = plan(motion, 48, Rules(planet_every_seconds=0))
+    assert all(abs(angle_delta(c.yaw_at(c.start), -60)) < 40 for c in clips)
 
 
 def test_quiet_beginning_is_found_only_with_a_clear_jump():

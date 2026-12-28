@@ -155,8 +155,9 @@ begin the film later; you can bring the part back by restoring its clips.
 ## Faces instead of backs
 
 **Prefer groups from the front** makes the analysis find out which way people walk past the camera
-and choose arriving groups more often. You choose it when you start an analysis. Switch it off if the
-camera moved to another place during the recording, or if people walk in all directions.
+and stay on the street where they arrive. It rarely turns to those who leave or to the pavement
+behind the camera. You choose it when you start an analysis. Switch it off if the camera moved to
+another place during the recording, or if people walk in all directions.
 
 ## Close-ups
 

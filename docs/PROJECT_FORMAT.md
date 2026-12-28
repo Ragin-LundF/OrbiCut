@@ -1,6 +1,6 @@
 # Project format and rules
 
-Projects are JSON files (suggested suffix `.orbicut.json`; older `.fc.json` files open too).
+Projects are JSON files (suggested suffix `.orbicut.json`).
 They hold edit decisions, never footage. All times are source seconds.
 
 ## Schema version 2

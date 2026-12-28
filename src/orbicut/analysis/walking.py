@@ -24,8 +24,9 @@ MOST_SAMPLES, FEWEST_SAMPLES, SAMPLE_DISTANCE = 90, 8, 5
 WALKING, ACTIVE = 3.0, 0.08
 # How much more often people go one way than the other, and how wide the street may look.
 ONE_WAY, NARROWEST, WIDEST = 0.2, 60, 240
-# Weight of people seen from behind. A third still shows a group leave, but not for long.
-FROM_BEHIND = 0.35
+# Weight of people seen from behind and of everything beside the street, such as the pavement behind
+# the camera. More than this made the camera leave the arriving street of a real parade too often.
+ELSEWHERE = 0.1
 
 
 def _pair(source: str, time: float, cancel: Event) -> np.ndarray | None:
@@ -79,8 +80,9 @@ def front_weight(speed: np.ndarray, moving: np.ndarray) -> np.ndarray | None:
     directions = (np.arange(BINS) + 0.5) * 360 / BINS - 180
     # Degrees behind the middle of the street, in walking direction.
     behind = way * ((directions - middle + 180) % 360 - 180)
-    end = length * DEGREES / 2 + 15
-    return np.interp(behind, [-12, 28, end, end + 15], [1, FROM_BEHIND, FROM_BEHIND, 1])
+    begin = -length * DEGREES / 2 - 15
+    # People turn their backs already while they pass, so it ends soon after the middle.
+    return np.interp(behind, [begin - 15, begin, -30, 10], [ELSEWHERE, 1, 1, ELSEWHERE])
 
 
 def find_front(

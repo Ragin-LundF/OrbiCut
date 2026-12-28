@@ -17,8 +17,9 @@ What Orbicut can do today, and where it stops.
 - One calm shot per clip (fixed view or eased pan with a speed limit).
 - Cuts to other busy directions, wider pictures, a few close-ups with a zoom limit of your choice, crossfade, whip pan and planet transitions, and
   tiny planet views.
-- Prefers groups that arrive to groups that leave, so that faces are seen rather than backs. This
-  follows from the walking direction and can be switched off.
+- Prefers groups that arrive to groups that leave, so that faces are seen rather than backs, and
+  hardly ever looks beside the street. This follows from the walking direction and can be switched
+  off.
 - Opening effect of the film (planet flight, fade in, none), whichever clip comes first.
 - Offers to leave out a quiet beginning.
 - Leaves out empty scenes of 12 seconds or more, in which the street is free and hardly anything
@@ -73,8 +74,8 @@ What Orbicut can do today, and where it stops.
   in front.
 - The panorama's rotation is not compensated between manual keyframes.
 - Orbicut knows the walking direction, not faces: somebody who turns around is judged wrongly. It
-  assumes that everyone passes the camera the same way for the whole film. Both this and the
-  searches for a quiet beginning and for empty scenes were tried on one real film only. A single
+  assumes that everyone passes the camera the same way for the whole film. This was
+  tried on two real films, the searches for a quiet beginning and for empty scenes on one. A single
   performer who passes quickly can be taken for an empty scene.
 - Who stops beside the camera is recognized by the ground they hide, not as a person. Musicians who
   pass very closely are taken for visitors too, and somebody who only stretches out an arm from

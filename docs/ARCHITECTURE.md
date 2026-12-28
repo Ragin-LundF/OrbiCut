@@ -89,7 +89,7 @@ source frame rate. Clip boundaries snap to the source frame grid.
 4. Measure salient movement per direction against a median background.
 5. Unless switched off, compare pairs of pictures from up to 90 moments by optical flow. The widest
    range in which nearly everyone moves to the same side is the street; the half where people
-   leave gets a lower weight.
+   leave and everything beside the street get a lower weight.
 6. Plan one calm shot per time window, with cuts, close-ups, transitions and tiny planets,
    and write keyframes. Windows without enough movement are marked for review.
 

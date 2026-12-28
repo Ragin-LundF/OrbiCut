@@ -38,7 +38,7 @@ def build(source):
 
 
 def test_schema_1_file_loads_and_is_upgraded_with_backup(folder):
-    path = folder / "alt.fc.json"
+    path = folder / "alt.orbicut.json"
     legacy = {
         "source": str(folder / "media" / "source.mp4"),
         "duration": 2,
@@ -62,21 +62,21 @@ def test_schema_1_file_loads_and_is_upgraded_with_backup(folder):
     assert project.rules == Rules(fov=70, pitch=0, opening="cut")
     save_project(project, path)
     assert json.loads(path.read_text())["schema_version"] == 2
-    assert json.loads((folder / "alt.fc.json.bak").read_text()) == legacy
+    assert json.loads((folder / "alt.orbicut.json.bak").read_text()) == legacy
     assert load_project(path) == project
 
 
 def test_moved_and_copied_folders_use_their_own_media(folder, tmp_path):
     project = build(folder / "media" / "source.mp4")
-    save_project(project, folder / "p.fc.json")
+    save_project(project, folder / "p.orbicut.json")
     copy = tmp_path / "copy"
     shutil.copytree(folder, copy)
-    loaded = load_project(copy / "p.fc.json")
+    loaded = load_project(copy / "p.orbicut.json")
     assert os.path.samefile(loaded.source, copy / "media" / "source.mp4")
     assert loaded.clips == project.clips
     # The project file alone may move: the absolute reference still works.
-    moved = tmp_path / "p.fc.json"
-    (folder / "p.fc.json").rename(moved)
+    moved = tmp_path / "p.orbicut.json"
+    (folder / "p.orbicut.json").rename(moved)
     assert os.path.samefile(load_project(moved).source, project.source)
 
 

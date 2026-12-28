@@ -26,7 +26,8 @@
 - Trim clips: drag a clip edge on the timeline, or let the selected clip begin (I) or end (O)
   with the picture shown. Cut-off footage stays available as a removed clip.
 - Prefer groups from the front: the analysis finds out which way people walk and rarely shows
-  their backs. Can be switched off; without a common walking direction nothing changes.
+  their backs. Can be switched off; without a common walking direction nothing changes. The camera
+  stays on the street where they arrive and no longer turns to the pavement behind it.
 - Opening effect for the film: planet flight, fade in or none. It applies to whichever clip comes
   first and may last longer than that clip.
 - Show people who come up to the camera: as an option the analysis finds performers who stop right
@@ -73,9 +74,8 @@
 - The transition of the first clip has no effect any more; the opening takes its place. Older
   projects keep how they begin. A project whose planet flight was removed gets it back.
 - The export file must end in `.mp4` or `.mkv`.
-- **Renamed to Orbicut**: package and command are now `orbicut`, suggested project
-  suffix is `.orbicut.json`. Old `.fc.json` projects still open. The scope is a general 360
-  editor; parades are the first use case.
+- The suggested project suffix is `.orbicut.json`. The scope is a general 360 editor; parades are
+  the first use case.
 - Code is organized into packages by responsibility (`project`, `camera`, `media`, `analysis`,
   `gui`, `i18n`). The default rules file is `config/default.json`.
 - Analysis finds moving groups instead of detecting persons and reads keyframes only where

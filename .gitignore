@@ -13,8 +13,6 @@ runs/
 *.mov
 *.mkv
 *.avi
-*.fc.json
-*.fc.json.bak
 .codebase-memory/
 spec-plan/
 *.orbicut.json
