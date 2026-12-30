@@ -7,6 +7,7 @@ import cv2
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from orbicut.gui.analysis_dialog import default_rules
 from orbicut.gui.export_dialog import ExportDialog
 from orbicut.gui.jobs import EXPECTED_ERRORS
 from orbicut.gui.start_page import VIDEO_SUFFIXES
@@ -48,7 +49,8 @@ class ProjectFiles(QObject):
         try:
             duration, fps = probe(video)
             clips = [Clip(0, duration, UNPLANNED, [Keyframe(0, 0)])]
-            self.window.set_project(Project(video, duration, fps, self.window.rules(), clips))
+            rules = default_rules(self.window.settings) or self.window.rules()
+            self.window.set_project(Project(video, duration, fps, rules, clips))
             self.window.dirty = True
             self.name = None
         except EXPECTED_ERRORS as exc:

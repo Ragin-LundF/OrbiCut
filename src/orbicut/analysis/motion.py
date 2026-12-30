@@ -7,7 +7,7 @@ surroundings by moving, so everything that differs from the standing background 
 import json
 import math
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -26,6 +26,9 @@ TOP, BOTTOM = round(HEIGHT * 86 / 180), round(HEIGHT * 116 / 180)
 SKYLINE = slice(HEIGHT // 5, TOP)
 BACKGROUND_SAMPLES = 60
 MAX_TURN_DEGREES = 12
+# How much better the skyline must fit farther away to believe that another recording begins. Four
+# joins in real films gave 4.2 to 11.5; people in front of a camera that is moved gave up to 3.2.
+CLEARLY_BETTER = 3.7
 
 
 @dataclass
@@ -38,6 +41,7 @@ class Motion:
     front: np.ndarray | None = None  # weight per fixed direction, less where backs are seen
     ground: np.ndarray | None = None  # small pictures of the street, one per sample
     near: np.ndarray | None = None  # the same of the ground right beside the camera
+    joins: Sequence[tuple[float, int]] = ()  # exact time of a join and the first sample behind it
 
 
 def keyframe_interval(source: str) -> float:
@@ -71,10 +75,32 @@ def turn(reference: np.ndarray, current: np.ndarray) -> float:
     reach = round(MAX_TURN_DEGREES * WIDTH / 360)
     shifts = np.arange(-reach, reach + 1)
     best = int(shifts[np.argmax(score[shifts])])
+    anywhere = int(np.argmax(score))
+    if score[anywhere] > CLEARLY_BETTER * max(score[best], 0):
+        best = (anywhere + WIDTH // 2) % WIDTH - WIDTH // 2
     left, middle, right = score[best - 1], score[best], score[(best + 1) % WIDTH]
     curve = left - 2 * middle + right
     offset = 0.5 * (left - right) / curve if curve < 0 else 0.0
     return (best + float(np.clip(offset, -0.5, 0.5))) * 360 / WIDTH
+
+
+def find_joins(
+    source: str, heading: np.ndarray, interval: float, fps: float, cancel: Event
+) -> list[tuple[float, int]]:
+    """Where the panorama jumps because the file consists of several recordings."""
+    joins = []
+    for sample in (np.flatnonzero(np.abs(np.diff(heading)) > MAX_TURN_DEGREES + 1) + 1).tolist():
+        # The sample may show the last keyframe before its time.
+        start, seconds = max(0.0, (sample - 1) * interval - 2), interval + 4
+        args = ["-ss", str(start), "-t", str(seconds), "-i", source, "-map", "0:v:0"]
+        args += ["-vf", "scale=96:48:flags=area,format=gray", "-f", "rawvideo", "pipe:1"]
+        with ffmpeg(args, cancel, read=True) as process:
+            data = process.stdout.read()
+        pictures = np.frombuffer(data, np.uint8).reshape(-1, 48 * 96).astype(np.float32)
+        if len(pictures) > 1:
+            change = np.abs(np.diff(pictures, axis=0)).mean(axis=1)
+            joins.append((start + (int(np.argmax(change)) + 1) / fps, sample))
+    return joins
 
 
 def activity_of(frames: np.ndarray, background: np.ndarray) -> np.ndarray:

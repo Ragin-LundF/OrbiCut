@@ -196,12 +196,19 @@ def test_older_files_keep_how_their_film_begins(folder, transitions, enabled, op
     path = folder / "p.json"
     save_project(project, path)
     data = json.loads(path.read_text())
-    for name in ("opening", "prefer_front", "skip_empty", "show_visitors", "max_zoom"):
+    for name in (
+        "opening",
+        "prefer_front",
+        "skip_empty",
+        "show_visitors",
+        "max_zoom",
+        "usual_zoom",
+    ):
         del data["rules"][name]
     path.write_text(json.dumps(data))
     rules = load_project(path).rules
     assert (rules.opening, rules.prefer_front, rules.skip_empty) == (opening, True, True)
-    assert rules.show_visitors is False and rules.max_zoom == 1.4
+    assert rules.show_visitors is False and rules.max_zoom == 1.4 and rules.usual_zoom == 1
 
 
 @pytest.mark.parametrize(
@@ -213,8 +220,10 @@ def test_older_files_keep_how_their_film_begins(folder, transitions, enabled, op
         {"show_visitors": 1},
         {"max_zoom": 0.9},
         {"max_zoom": 2.1},
+        {"usual_zoom": 0.55},
+        {"usual_zoom": 1.1},
     ],
 )
 def test_invalid_opening_and_analysis_choices_are_rejected(change):
-    with pytest.raises(ValueError, match="opening|true or false|maximum zoom"):
+    with pytest.raises(ValueError, match="opening|true or false|maximum zoom|usual zoom"):
         Rules(**change).validate()

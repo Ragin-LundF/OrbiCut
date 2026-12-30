@@ -1,5 +1,6 @@
 import math
 import shutil
+from itertools import pairwise
 from threading import Event
 
 import cv2
@@ -10,8 +11,9 @@ from orbicut.analysis.analyze import analyze
 from orbicut.analysis.motion import BINS, Motion, salience
 from orbicut.analysis.planner import _best_shot, empty_parts, plan, quiet_start
 from orbicut.analysis.street import HEIGHT, WIDTH
+from orbicut.analysis.visitors import Visit
 from orbicut.analysis.walking import DIRECTIONS, find_front, front_weight
-from orbicut.project.model import REVIEW, Rules, angle_delta
+from orbicut.project.model import REVIEW, VISITOR, Rules, angle_delta
 
 needs_ffmpeg = pytest.mark.skipif(
     not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg required"
@@ -66,6 +68,9 @@ def test_long_shots_are_broken_up_by_another_zoom_or_another_busy_direction():
     assert all(a.zoom == b.zoom for a, b in zip(lonely[::2], lonely[1::2], strict=True))
     rules = Rules(max_shot_seconds=16, planet_every_seconds=0, max_zoom=1)
     assert {c.zoom for c in plan(moving([lambda s: 40], count=96), 96, rules)} == {1, 0.75}
+    rules = Rules(max_shot_seconds=16, planet_every_seconds=0, usual_zoom=0.8)
+    zooms = {c.zoom for c in plan(moving([lambda s: 40], count=96), 96, rules)}
+    assert zooms == {0.8, 0.6, 1.4}
     assert {c.transition for c in lonely} == {"cut"}
     tracks = [lambda s: 40, lambda s: -100]
     busy = moving(tracks, count=64)
@@ -129,6 +134,12 @@ def test_only_long_empty_stretches_are_left_out_not_people_who_stand_still():
     assert 200 <= start <= 205 and 222 <= end <= 230
     motion.ground = None
     assert empty_parts(motion, Rules()) == []
+
+
+def test_only_a_free_street_asks_for_review_not_people_who_hardly_move():
+    clips = plan(parade(gaps=[(200, 230)], standing=[(300, 330)]), 600, Rules())
+    assert [c.label == REVIEW for c in clips if 200 <= c.start and c.end <= 230] == [True] * 3
+    assert all(c.label != REVIEW for c in clips if c.end <= 200 or c.start >= 230)
 
 
 def test_empty_stretches_become_removed_clips_without_gaps():
@@ -202,6 +213,45 @@ def test_analysis_of_a_turning_panorama_finds_the_walker_not_the_spectators(tmp_
         assert clip.label != REVIEW
         actual = walker(time) + turning * time
         assert abs(angle_delta(clip.yaw_at(time), actual)) < project.rules.fov / 2
+
+
+@needs_ffmpeg
+def test_two_recordings_joined_in_one_file_keep_the_directions(tmp_path):
+    source, fps, join = tmp_path / "joined.mp4", 8, 20.5
+    noise = np.random.default_rng(1).integers(40, 215, (16, 64), np.uint8)
+    scene = cv2.resize(noise, (1024, 512), interpolation=cv2.INTER_NEAREST)
+    scene[256:] = 120
+
+    def turned(time):
+        return 0.5 * time - (110 if time >= join else 0)
+
+    writer = cv2.VideoWriter(str(source), cv2.VideoWriter_fourcc(*"mp4v"), fps, (1024, 512))
+    for n in range(40 * fps):
+        image = scene.copy()
+        x = 500 + n % 40
+        image[256:320, x : x + 24] = 240  # somebody at about -5 to 14 degrees
+        image = np.roll(image, round(turned(n / fps) * 1024 / 360), axis=1)
+        writer.write(cv2.cvtColor(image, cv2.COLOR_GRAY2BGR))
+    writer.release()
+    clips = analyze(source, Rules(planet_every_seconds=0)).clips
+    assert any(abs(c.start - join) < 0.01 for c in clips)
+    for time in np.arange(1, 39, 0.25):
+        clip = next(c for c in clips if c.start - 1e-6 <= time < c.end - 1e-6)
+        assert abs(angle_delta(clip.yaw_at(time), turned(time))) < 40
+
+
+def test_a_visit_across_a_join_is_shown_in_two_clips():
+    motion = moving([lambda s: -60], count=60)
+    motion.heading[30:] = 150
+    motion.joins = [(29.5, 30)]
+    visit = Visit(26, 34, [40.0] * 8)
+    clips = plan(motion, 60, Rules(planet_every_seconds=0), visits=[visit])
+    assert clips[0].start == 0 and clips[-1].end == 60
+    assert all(a.end == b.start for a, b in pairwise(clips))
+    assert not any(c.start < 29.5 < c.end for c in clips)
+    before, after = (c for c in clips if c.label == VISITOR)
+    assert abs(angle_delta(before.yaw_at(29.4), 40)) < 1
+    assert abs(angle_delta(after.yaw_at(29.6), 190)) < 1
 
 
 def street(start, length, way, samples=30):

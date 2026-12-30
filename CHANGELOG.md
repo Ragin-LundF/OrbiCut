@@ -39,6 +39,9 @@
   quality.
 - Fewer and wider close-ups: long shots mostly cut to a wider picture instead. The analysis dialog
   has a limit, **Max. zoom** (1.4 at first, 1 for no close-ups); before it was always 1.6.
+- **Usual zoom** in the analysis dialog (0.6 to 1): how much of the scene all other shots show.
+- The timeline also shows pictures when the whole film is in view.
+- **Save as default** in the analysis dialog: new videos start with these settings.
 - Leave out empty scenes: the analysis removes stretches of 12 seconds or more in which the street
   is free and hardly anything moves. They stay in the list and can be brought back. Can be
   switched off.
@@ -95,6 +98,11 @@
 
 ### Fixed
 
+- Far fewer clips marked for checking without need: groups that come from far away or stand still
+  fill the street, even if they hardly move in the picture. This needs **Leave out empty scenes**.
+- Videos joined from several recordings: the analysis lost the directions where the panorama jumps and
+  then aimed beside the road. It now finds such jumps and begins a new clip exactly at the
+  join.
 - The analysis dialog opened too low and hid its fine tuning; both dialogs now write numbers in the
   chosen language.
 - The preview no longer skips the first pictures when the sound output is slow to open.

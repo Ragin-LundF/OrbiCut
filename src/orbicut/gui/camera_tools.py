@@ -179,7 +179,7 @@ class CameraTools(QObject):
                     share = min(1, (key.time - time) / FOCUS_TURN_SECONDS)
                     key.yaw += offset * (1 - share * share * (3 - 2 * share))
             self.window.history.remember()
-            zoom = before.zoom if turn else 1.0
+            zoom = before.zoom if turn else self.window.project.rules.usual_zoom
             insert(clips, Clip(time, end, FOLLOWED, keys, zoom=zoom, pinned=True))
             self.window.show_clips()
             self.window.viewer.select_here()

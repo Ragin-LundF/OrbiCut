@@ -47,21 +47,45 @@ def blocks_in_view(clips, left, scale, width):
     return blocks, joins
 
 
+def tiles_in_view(clips, left, scale, width):
+    """Places for pictures over clips too narrow for their own, each with the clip in its middle.
+
+    They are fixed to the film, so they move along when the timeline is scrolled.
+    """
+    # Also clips just outside, or a tile at the edge would change its picture while scrolling.
+    blocks, _ = blocks_in_view(clips, left - TILE / scale, scale, width + 2 * TILE)
+    tiles = {}
+    for block in blocks:
+        if block.width >= SMALLEST_BLOCK:
+            continue
+        start = block.x - TILE + left * scale  # from the beginning of the film
+        for n in range(int(start // TILE), int((start + block.width) // TILE) + 1):
+            # The nearest one, because the middle itself may belong to a wide clip.
+            distance = abs(start + block.width / 2 - (n + 0.5) * TILE)
+            if n not in tiles or distance < tiles[n][0]:
+                tiles[n] = distance, block.clip
+    places = [(n * TILE - left * scale, clip) for n, (_, clip) in tiles.items()]
+    return [(x, clip) for x, clip in places if -TILE < x < width]
+
+
 def paint_film(painter, line, clips, duration):
     """Paint the part of the film that the timeline shows."""
     left, scale = line.view()
     paint_ruler(painter, left, scale, line.width(), duration)
     blocks, joins = blocks_in_view(clips, left, scale, line.width())
     large = [block for block in blocks if block.width >= SMALLEST_BLOCK]
-    paint_small(painter, [block for block in blocks if block.width < SMALLEST_BLOCK])
-    shown = [block.clip for block in large]
+    small = [block for block in blocks if block.width < SMALLEST_BLOCK]
+    tiles = tiles_in_view(clips, left, scale, line.width()) if small else []
+    shown = [block.clip for block in large] + [clip for _, clip in tiles]
     if line.draft:
         shown = [as_before(clip, line.project.clips) for clip in shown]
     thumbnails, rules = line.editor.thumbnails, line.editor.rules()
-    # Also without large blocks, to give up the pictures asked for before zooming out.
+    # Also without any, to give up the pictures asked for before zooming.
     thumbnails.announce("timeline", shown, rules)
-    for block, clip in zip(large, shown, strict=True):
-        paint_block(painter, block, thumbnails.picture(clip, rules), line)
+    pictures = [thumbnails.picture(clip, rules) for clip in shown]
+    paint_small(painter, small, zip((x for x, _ in tiles), pictures[len(large) :], strict=True))
+    for block, picture in zip(large, pictures[: len(large)], strict=True):
+        paint_block(painter, block, picture, line)
     painter.setBrush(Qt.BrushStyle.NoBrush)
     painter.setPen(QPen(QColor(ACCENT), 2))
     for block in blocks:
@@ -96,16 +120,24 @@ def paint_ruler(painter, left, scale, width, duration):
         painter.drawText(label, Qt.AlignmentFlag.AlignRight, clock(second)[:-3])
 
 
-def paint_small(painter, blocks):
-    """A plain band; only what needs a look or was decided by the user is marked on it."""
+def paint_small(painter, blocks, tiles):
+    """A band with a picture here and there; what needs a look or is the user's own is marked."""
     # Whole pixels, or the many edges would shine through.
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
     marks = {YOURS: [], CHECK: []}
+    band = QPainterPath()
     for block in blocks:
         painter.fillRect(block.rect(), QColor(RAISED))
+        band.addRect(block.rect())
         color = clip_state(block.clip)[1]
         if color in marks:
             marks[color].append(block.rect())
+    painter.save()
+    painter.setClipPath(band)
+    for x, picture in tiles:
+        if picture:
+            painter.drawPixmap(QRectF(x, TOP, TILE, HEIGHT), picture, QRectF(picture.rect()))
+    painter.restore()
     for color, rects in marks.items():
         for rect in rects:
             # Also a short clip in a long film must be seen.

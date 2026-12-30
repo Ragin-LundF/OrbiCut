@@ -15,7 +15,7 @@ What Orbicut can do today, and where it stops.
 - Movement analysis: finds what moves in front of a standing background, compensating the
   panorama's own rotation. Reads only keyframes when they are about 2 s apart or less.
 - One calm shot per clip (fixed view or eased pan with a speed limit).
-- Cuts to other busy directions, wider pictures, a few close-ups with a zoom limit of your choice, crossfade, whip pan and planet transitions, and
+- Cuts to other busy directions, wider pictures, a few close-ups, with the usual and the largest zoom of your choice, crossfade, whip pan and planet transitions, and
   tiny planet views.
 - Prefers groups that arrive to groups that leave, so that faces are seen rather than backs, and
   hardly ever looks beside the street. This follows from the walking direction and can be switched
@@ -36,6 +36,7 @@ What Orbicut can do today, and where it stops.
 - Clip list with pictures, filters and a mark for reviewed clips: keep or remove each clip with one
   key.
 - Timeline as a filmstrip with zoom.
+- Your own default settings for the analysis of new videos.
 - Preview with original sound, jumps by 30 seconds or by clip, and repeat of the selected clip. In
   full screen the controls float over the picture and hide by themselves.
 - Per clip: include or exclude, view direction, zoom, view, transition.
@@ -69,7 +70,8 @@ What Orbicut can do today, and where it stops.
 ## Limits
 
 - No recognition of groups, persons or identities. Movement and texture only.
-- Assumes a roughly stationary camera and a mostly level panorama.
+- Assumes a roughly stationary camera and a mostly level panorama. Several recordings in one file are
+  fine if the camera stood at about the same place; it may point elsewhere.
 - Following is optical flow: it can stick to the background or be taken over by someone passing
   in front.
 - The panorama's rotation is not compensated between manual keyframes.

@@ -46,6 +46,7 @@ class Rules:
     skip_empty: bool = True  # a new analysis removes stretches in which nothing happens
     show_visitors: bool = False  # look at people who come right up to the camera and stay
     max_zoom: float = 1.4  # of close-ups that a new analysis chooses; 1 means none
+    usual_zoom: float = 1.0  # of the other normal shots in a new analysis; smaller shows more
     opening: str = "planet"  # how the film begins, whichever clip comes first
 
     def validate(self) -> None:
@@ -69,6 +70,8 @@ class Rules:
             raise ValueError(tr("Invalid interval for cuts or tiny planets"))
         if not 1 <= self.max_zoom <= 2:
             raise ValueError(tr("The maximum zoom must be between 1 and 2"))
+        if not 0.6 <= self.usual_zoom <= 1:
+            raise ValueError(tr("The usual zoom must be between 0.6 and 1"))
         if not -60 <= self.pitch <= 60:
             raise ValueError(tr("The tilt must be between -60 and 60 degrees"))
 

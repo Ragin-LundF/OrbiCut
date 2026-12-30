@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Event
 
-from orbicut.analysis.motion import measure
+from orbicut.analysis.motion import find_joins, measure
 from orbicut.analysis.planner import empty_parts, plan, quiet_start
 from orbicut.analysis.street import ground
 from orbicut.analysis.visitors import near, visits
@@ -48,6 +48,7 @@ def analyze(
         frames_dir,
         near if rules.show_visitors else None,
     )
+    motion.joins = find_joins(source, motion.heading, motion.interval, fps, cancel)
     if rules.prefer_front:
         motion.front = find_front(
             source,

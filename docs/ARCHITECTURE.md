@@ -85,7 +85,8 @@ source frame rate. Clip boundaries snap to the source frame grid.
 1. Check the file and require stitched 2:1 input.
 2. Stream 960x480 gray samples from FFmpeg. With keyframes at most about 2 s apart only those
    are read; otherwise the whole video is decoded.
-3. Estimate panorama rotation from the skyline and align samples to fixed scene directions.
+3. Estimate panorama rotation from the skyline and align samples to fixed scene directions. A large
+   jump means joined recordings; its exact time is looked up and becomes a clip boundary.
 4. Measure salient movement per direction against a median background.
 5. Unless switched off, compare pairs of pictures from up to 90 moments by optical flow. The widest
    range in which nearly everyone moves to the same side is the street; the half where people

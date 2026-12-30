@@ -66,8 +66,9 @@ something was removed.
   view holds to the end of the clip. Dots on the timeline mark them.
 - Timeline, position and the times in the list count in the finished film: after a removal both
   ends move together. A small red triangle marks the place.
-- Zoom in to see the pictures of the clips on the timeline. The view of the whole film marks only
-  clips to check, your own ones and removed parts.
+- Zoom in to see the picture of every clip on the timeline. The view of the whole film has room for
+  a few only; each shows the clip at its middle. Clips to check, your own ones and removed parts are
+  marked.
 - Moving the cut between two clips makes one longer and the other shorter. Beside a removed part
   or at the ends of the film the clip alone gets shorter or longer. A lengthened clip holds its
   first or last view there.
@@ -159,7 +160,15 @@ and stay on the street where they arrive. It rarely turns to those who leave or 
 behind the camera. You choose it when you start an analysis. Switch it off if the camera moved to
 another place during the recording, or if people walk in all directions.
 
-## Close-ups
+## Your own defaults
+
+**Save as default** at the bottom of the analysis window keeps all its settings, together with field
+of view, tilt and opening, for videos you open from then on. Existing projects keep their own.
+
+## Zoom and close-ups
+
+**Usual zoom**, chosen when you start an analysis, sets how near most shots are: at 0.8 they show
+about a quarter more than at 1.
 
 When nothing better is to be seen elsewhere, a long shot is broken up by a wider picture and now and
 then by a close-up. **Max. zoom**, chosen when you start an analysis, limits these close-ups: more

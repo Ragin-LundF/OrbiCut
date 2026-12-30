@@ -2,11 +2,11 @@ import shutil
 
 import pytest
 from helpers import ranges, three_clips, wait_until, wheel
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from orbicut.gui.analysis_dialog import AnalysisDialog
+from orbicut.gui.analysis_dialog import DEFAULTS, AnalysisDialog, default_rules
 from orbicut.media.panoramas import PanoramaCache
 from orbicut.project.model import REVIEW, SUGGESTED, Clip, Project, Rules
 
@@ -165,6 +165,25 @@ def test_analysis_dialog_opens_high_enough_and_in_the_chosen_language(window):
         assert dialog.scroll.verticalScrollBar().maximum() == 0
         assert dialog.zoom.text() == zoom
         dialog.close()
+
+
+def test_saved_defaults_are_used_for_new_videos(window, tmp_path):
+    window.settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    dialog = AnalysisDialog(window, window.rules())
+    dialog.visitors.setChecked(True)
+    dialog.usual_zoom.setValue(0.8)
+    dialog.fields["max_clip_seconds"].setValue(15)
+    dialog.save.click()
+    assert "Saved" in dialog.note.text()
+    dialog.visitors.setChecked(False)
+    assert "Saved" not in dialog.note.text()  # this change is not part of it
+    assert window.rules().usual_zoom == 1  # the open project stays as it is
+    window.files.begin_project(window.project.source)
+    rules = window.rules()
+    assert (rules.show_visitors, rules.usual_zoom, rules.max_clip_seconds) == (True, 0.8, 15)
+    for damaged in ("{", "[]", '{"max_zoom": 9}', '{"unknown": 1}'):
+        window.settings.setValue(DEFAULTS, damaged)
+        assert default_rules(window.settings) is None
 
 
 def test_analysis_passes_its_suggestion_on(window, monkeypatch):

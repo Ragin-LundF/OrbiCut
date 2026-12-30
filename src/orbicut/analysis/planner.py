@@ -2,7 +2,7 @@
 
 import math
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import cycle, pairwise
 
 import numpy as np
@@ -11,6 +11,7 @@ from orbicut.analysis.motion import BINS, Motion, salience
 from orbicut.analysis.street import fullness
 from orbicut.analysis.visitors import Visit
 from orbicut.project.model import (
+    LEAST_ZOOM,
     REVIEW,
     SUGGESTED,
     VISITOR,
@@ -24,7 +25,7 @@ from orbicut.project.model import (
 MIN_MOVEMENT = 0.5
 
 
-WIDER = 0.75  # zoom of a cut that is made only for variety and costs no sharpness
+WIDER = 0.75  # times the usual zoom: a cut made only for variety, which costs no sharpness
 
 
 # A cut to a neighboring direction would only show the same street, framed worse.
@@ -116,16 +117,24 @@ SHORTEST_EMPTY = 12  # seconds
 ROOM_BEFORE, ROOM_AFTER = 2, 4  # seconds that stay in the film; the next group is seen coming
 
 
+def _fullness(motion: Motion) -> np.ndarray | None:
+    """How full the street is per sample; None if not measured or the film is too short to know."""
+    if motion.ground is None or len(motion.ground) * motion.interval < 120:
+        return None
+    return fullness(motion.ground, motion.interval)
+
+
 def empty_parts(motion: Motion, rules: Rules) -> list[tuple[float, float]]:
     """Stretches in which the street is free and hardly anything moves."""
-    if motion.ground is None or len(motion.ground) * motion.interval < 120:
-        return []  # Not wanted, or too short to know what the empty street looks like.
+    full = _fullness(motion)
+    if full is None:
+        return []
     size = max(1, round(5 / motion.interval)) | 1
 
     def smooth(values: np.ndarray) -> np.ndarray:
         return np.convolve(np.pad(values, size // 2, "edge"), np.full(size, 1 / size), "valid")
 
-    empty = smooth(fullness(motion.ground, motion.interval)) < FREE_STREET
+    empty = smooth(full) < FREE_STREET
     empty &= smooth(_most_in_view(motion, rules)) < LITTLE_MOVEMENT
     edges = np.flatnonzero(np.diff(np.concatenate([[0], empty.astype(int), [0]])))
     parts = (edges.reshape(-1, 2) * motion.interval).tolist()
@@ -163,12 +172,52 @@ def _with_room(
     return result
 
 
+def _at_joins(
+    joins: Sequence[tuple[float, int]],
+    interval: float,
+    empty: Sequence[tuple[float, float]],
+    visits: Sequence[Visit],
+) -> tuple[list[tuple[float, float]], list[Visit]]:
+    """Divide what lies across a join of two recordings, so that no clip shows both."""
+    empty, visits = list(empty), list(visits)
+    for time, _ in joins:
+        empty = [
+            part
+            for a, b in empty
+            for part in ([(a, time), (time, b)] if a < time < b else [(a, b)])
+        ]
+        parts = []
+        for visit in visits:
+            if visit.start < time < visit.end:
+                seen = visit.directions
+                n = min(max(1, round((time - visit.start) / interval)), max(1, len(seen) - 1))
+                parts.append(visit._replace(end=time, directions=seen[:n]))
+                visit = visit._replace(start=time, directions=seen[min(n, len(seen) - 1) :])
+            parts.append(visit)
+        visits = parts
+    return empty, visits
+
+
+def _heading(motion: Motion) -> Callable[[np.ndarray, float], np.ndarray]:
+    """Heading at the times of a clip that begins at a time; it jumps only where films join."""
+    samples = np.arange(len(motion.heading))
+    jumps = [(time, n, motion.heading[n] - motion.heading[n - 1]) for time, n in motion.joins]
+    steady = motion.heading - sum((jump * (samples >= n) for _, n, jump in jumps), 0.0)
+    # Light smoothing removes measuring noise without lagging behind real camera rotation.
+    steady = np.convolve(np.pad(steady, 1, "edge"), [0.25, 0.5, 0.25], "valid")
+
+    def heading(times: np.ndarray, start: float) -> np.ndarray:
+        jumped = sum(jump for time, _, jump in jumps if time <= start)
+        return np.interp(times, samples * motion.interval, steady) + jumped
+
+    return heading
+
+
 def _visit_clips(
     visit: Visit,
     seen: float,
     rules: Rules,
-    times: np.ndarray,
-    heading: np.ndarray,
+    heading: Callable[[np.ndarray, float], np.ndarray],
     interval: float,
     before: tuple | None,
 ) -> tuple[list[Clip], tuple]:
@@ -195,7 +244,9 @@ def _visit_clips(
         yaws = np.interp(at, seen + np.arange(len(way)) * interval, way)
         if view == "wide":
             yaws[:] = (yaws.min() + yaws.max()) / 2  # everybody is in view, so it stands still
-        yaws = yaws + np.interp(at, times, heading)
+        else:
+            zoom *= rules.usual_zoom
+        yaws = yaws + heading(at, start)
         pitch = float(min(rules.pitch, pitch))
         keys = [Keyframe(float(t), float(y), pitch) for t, y in zip(at, yaws, strict=True)]
         clips.append(Clip(start, end, VISITOR, keys, zoom=zoom, view=view))
@@ -223,28 +274,34 @@ def plan(
         movement = movement * motion.front
     usual = _usual(movement, motion.interval)
     spectrum = np.fft.rfft(movement, axis=1)
-    tight_fov = math.degrees(2 * math.atan(math.tan(math.radians(rules.fov / 2)) / rules.max_zoom))
-    wide = np.fft.irfft(spectrum * _window(rules.fov), n=BINS, axis=1) * usual
-    tight = np.fft.irfft(spectrum * _window(tight_fov), n=BINS, axis=1) * usual
-    sample_times = np.arange(len(motion.heading)) * motion.interval
-    # Light smoothing removes measuring noise without lagging behind real camera rotation.
-    heading = np.convolve(np.pad(motion.heading, 1, "edge"), [0.25, 0.5, 0.25], "valid")
+    half = math.tan(math.radians(rules.fov / 2))
+    wide, tight = (
+        np.fft.irfft(spectrum * _window(math.degrees(2 * math.atan(half / zoom))), n=BINS, axis=1)
+        * usual
+        for zoom in (rules.usual_zoom, rules.max_zoom)
+    )
+    full = _fullness(motion)
+    heading = _heading(motion)
     turn_transitions = cycle(("whip", "cut", "fade", "cut"))
-    other_zooms = cycle((WIDER, WIDER, rules.max_zoom) if rules.max_zoom > 1 else (WIDER,))
-    clips, direction, zoom = [], 0.0, 1.0
+    wider = max(LEAST_ZOOM, round(WIDER * rules.usual_zoom, 2))
+    other_zooms = cycle((wider, wider, rules.max_zoom) if rules.max_zoom > 1 else (wider,))
+    clips, direction, zoom = [], 0.0, rules.usual_zoom
     shot_start = planet_time = 0.0
     framing = None  # of the last visit
     empty = [(a, b) for a, b in empty if not any(v.start < b and v.end > a for v in visits)]
-    visits = {(v.start, v.end): (v, seen) for v, seen in _with_room(visits, empty, duration, rules)}
+    empty, visits = _at_joins(motion.joins, motion.interval, empty, visits)
+    joins = [(time, time) for time, _ in motion.joins]
+    room = _with_room(visits, [*empty, *joins], duration, rules)
+    visits = {(v.start, v.end): (v, seen) for v, seen in room}
     pieces, begin = [], 0.0
-    for first, last in sorted([*empty, *visits]):
-        pieces += segments(first, rules, begin) + [(first, last)]
+    for first, last in sorted([*empty, *joins, *visits]):
+        pieces += segments(first, rules, begin)
+        if last > first:
+            pieces.append((first, last))
         begin = last
     for start, end in pieces + segments(duration, rules, begin):
         if visit := visits.get((start, end)):
-            shown, framing = _visit_clips(
-                *visit, rules, sample_times, heading, motion.interval, framing
-            )
+            shown, framing = _visit_clips(*visit, rules, heading, motion.interval, framing)
             if clips and clips[-1].view == "planet":
                 shown[0].transition = "planet"
             direction = direction if clips else visit[0].directions[-1]
@@ -273,10 +330,11 @@ def plan(
             not clips or turn[0] >= MIN_MOVEMENT
         ):
             score, index, pan = turn
-            direction, zoom, changed = float(directions[index]), 1.0, True
+            direction, zoom, changed = float(directions[index]), rules.usual_zoom, True
             transition = next(turn_transitions) if clips else "cut"
         elif overdue:
-            zoom, changed = (next(other_zooms) if zoom == 1 else 1.0), True
+            zoom = next(other_zooms) if zoom == rules.usual_zoom else rules.usual_zoom
+            changed = True
             nearby = tight if zoom > 1 else wide
             score, index, pan = _best_shot(nearby[rows], ease, widest, away <= 15)
             direction = float(directions[index])
@@ -288,12 +346,15 @@ def plan(
             if was_planet:
                 transition, changed = "planet", True
             elif changed and start - planet_time >= rules.planet_every_seconds:
-                view, transition, planet_time, zoom = "planet", "planet", end, 1.0
+                view, transition, planet_time = "planet", "planet", end
+                zoom = rules.usual_zoom
         if changed:
             shot_start = start
-        yaws = direction + ease * pan + np.interp(times, sample_times, heading)
+        yaws = direction + ease * pan + heading(times, start)
         keys = [Keyframe(float(t), float(y)) for t, y in zip(times, yaws, strict=True)]
-        label = SUGGESTED if score >= MIN_MOVEMENT else REVIEW
+        # Groups that come from far away or stand still hardly move, but they do fill the street.
+        busy = score >= MIN_MOVEMENT or (full is not None and full[rows].mean() >= FREE_STREET)
+        label = SUGGESTED if busy else REVIEW
         clips.append(
             Clip(start, end, label, keys, (start, end) not in empty, zoom, view, transition)
         )

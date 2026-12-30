@@ -1,3 +1,5 @@
+import math
+
 import pytest
 from helpers import wheel
 from PySide6.QtCore import QPoint, Qt
@@ -5,7 +7,7 @@ from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from orbicut.gui.filmstrip import TOP
+from orbicut.gui.filmstrip import TILE, TOP, tiles_in_view
 from orbicut.gui.theme import ACCENT, CHECK, RAISED, YOURS
 from orbicut.gui.window import Window
 from orbicut.project.editing import film_time
@@ -164,7 +166,7 @@ def painted(line, x, y):
     return line.grab().toImage().pixelColor(round(x * line.devicePixelRatioF()), y).name()
 
 
-def test_the_whole_film_asks_for_no_pictures_and_marks_only_what_matters(long_film, asked):
+def test_the_whole_film_shows_a_few_pictures_and_marks_what_matters(long_film, asked):
     window, line = long_film, long_film.timeline
     window.project.clips[300].label = REVIEW
     window.project.clips[500].pinned = True
@@ -173,10 +175,25 @@ def test_the_whole_film_asks_for_no_pictures_and_marks_only_what_matters(long_fi
     image = line.grab().toImage()
     ratio = image.devicePixelRatio()
     colors = {image.pixelColor(x, round((TOP + 1) * ratio)).name() for x in range(image.width())}
-    assert not asked and window.thumbnails.visible["timeline"] == []
-    assert CHECK in colors and YOURS in colors and RAISED in colors and ACCENT not in colors
+    assert CHECK in colors and YOURS in colors and ACCENT not in colors
+    asked.clear()
+    line.repaint()
+    assert len(asked) == math.ceil(line.width() / TILE)
+    assert window.thumbnails.visible["timeline"] == asked
+    assert asked[1].start <= 1.5 * TILE / scale <= asked[1].end  # the clip in the middle
+    assert painted(line, 1.5 * TILE, TOP + 30) == "#ff0000"
+    window.thumbnails.picture = lambda clip, rules: None  # not loaded yet
+    assert painted(line, 1.5 * TILE, TOP + 30) == RAISED
     line.selected = 100
     assert ACCENT in {painted(line, round(804 * scale) + n, TOP + 30) for n in (-2, -1, 0, 1)}
+
+
+def test_scrolling_keeps_the_pictures_of_narrow_clips(long_film):
+    clips = long_film.project.clips
+    before = {clip.start: x for x, clip in tiles_in_view(clips, 1000, 1, 900)}
+    after = {clip.start: x for x, clip in tiles_in_view(clips, 1030, 1, 900)}
+    both = before.keys() & after.keys()
+    assert len(both) >= len(before) - 1 and all(before[k] - after[k] == 30 for k in both)
 
 
 def test_only_the_blocks_in_view_ask_for_pictures(long_film, asked):
@@ -191,9 +208,10 @@ def test_only_the_blocks_in_view_ask_for_pictures(long_film, asked):
     assert window.thumbnails.visible["timeline"] == asked
     middle = (4012 - line.view()[0]) * line.view()[1]
     assert painted(line, middle, TOP + 20) == "#ff0000"
+    asked.clear()
     line.show_all()
     line.repaint()
-    assert window.thumbnails.visible["timeline"] == []
+    assert window.thumbnails.visible["timeline"] == asked  # the others are given up
 
 
 def test_dragging_an_edge_asks_for_no_new_pictures(long_film, asked):

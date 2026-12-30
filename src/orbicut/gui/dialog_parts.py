@@ -160,6 +160,7 @@ class OptionsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         self.layout().addWidget(line())
         self.layout().addWidget(buttons)
+        return buttons
 
     def eventFilter(self, field, event):
         """For numbers: the wheel scrolls the settings; it must not change one on the way."""

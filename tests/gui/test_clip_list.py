@@ -225,15 +225,15 @@ def test_before_the_analysis_the_list_only_says_what_will_come(window):
 
 
 def test_only_visible_clips_ask_for_pictures(window, monkeypatch):
-    asked, kept = set(), []
+    asked = set()
+    window.timeline.hide()  # it asks for pictures of its own
     monkeypatch.setattr(window.thumbnails, "picture", lambda c, rules: asked.add(c.start))
-    monkeypatch.setattr(window.thumbnails, "keep", lambda clips, rules: kept.append(clips))
     fill(window, [SUGGESTED] * 200)
     view = window.clip_list.view
     view.verticalScrollBar().setValue(100 * ROW_HEIGHT)
     asked.clear()
     view.viewport().repaint()
-    visible = {clip.start for clip in kept[-1]}
+    visible = {clip.start for clip in window.thumbnails.visible["list"]}
     assert 50 in asked and asked <= visible and len(visible) <= view.height() / ROW_HEIGHT + 2
 
 

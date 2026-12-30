@@ -52,6 +52,7 @@ All numbers must be finite.
 | `skip_empty` | true | true, false | A new analysis removes stretches in which nothing happens |
 | `show_visitors` | false | true, false | A new analysis looks at people who come right up to the camera and stay |
 | `max_zoom` | 1.4 | 1 to 2 | Zoom of the close-ups that a new analysis chooses; 1 means none |
+| `usual_zoom` | 1.0 | 0.6 to 1 | Zoom of the other normal shots in a new analysis; smaller shows more |
 | `opening` | `planet` | `planet`, `fade`, `cut` | How the film begins; `cut` means no effect |
 
 Very short sources or infeasible minimum/maximum combinations can produce shorter clips.
@@ -63,8 +64,8 @@ Very short sources or infeasible minimum/maximum combinations can produce shorte
   horizon (0).
 - Files without `opening` get it from the transition of their first clip, even if that clip is
   removed.
-- Files without `prefer_front`, `skip_empty`, `show_visitors` or `max_zoom` get the default; their
-  clips stay as they are until the next analysis.
+- Files without `prefer_front`, `skip_empty`, `show_visitors`, `max_zoom` or `usual_zoom` get the
+  default; their clips stay as they are until the next analysis.
 - Versions that do not know the view `wide` reject files that use it.
 - Files without `reviewed` load with no clip reviewed. A new analysis keeps the mark only of clips
   that it keeps, the pinned ones.
